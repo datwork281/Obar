@@ -12,6 +12,10 @@
 
 [**Tải về**](https://github.com/datwork281/orangebar/releases/latest) · [Tính năng](#tính-năng) · [Phím tắt](#phím-tắt) · [Hỏi đáp](#hỏi-đáp) · [English](#english)
 
+<img src="screenshot.png" width="960" alt="Các phần của Orangebar: Island hiện giờ và ngày, Island hiện lời bài hát, và thanh tác vụ">
+
+<sub>Từ trên xuống: Island lúc rảnh, Island khi Spotify đang hát, và thanh tác vụ. Ảnh ghép từ ảnh chụp thật.</sub>
+
 </div>
 
 ---
