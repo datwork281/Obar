@@ -1,1 +1,292 @@
-# orangebar
+<div align="center">
+
+<img src="orangebar.svg" width="112" alt="Logo Orangebar: chữ O màu cam có chiếc lá">
+
+# Orangebar
+
+**Thanh tác vụ mới cho Windows 11: gọn, mượt, có Dynamic Island và lời bài hát Spotify.**
+
+[![Bản mới nhất](https://img.shields.io/github/v/release/datwork281/orangebar?label=b%E1%BA%A3n%20m%E1%BB%9Bi%20nh%E1%BA%A5t&color=FF7A14)](https://github.com/datwork281/orangebar/releases/latest)
+![Windows 11](https://img.shields.io/badge/Windows%2011-64--bit-2E8B45)
+![Giấy phép](https://img.shields.io/badge/gi%E1%BA%A5y%20ph%C3%A9p-GPL--3.0-555)
+
+[**Tải về**](https://github.com/datwork281/orangebar/releases/latest) · [Tính năng](#tính-năng) · [Phím tắt](#phím-tắt) · [Hỏi đáp](#hỏi-đáp) · [English](#english)
+
+</div>
+
+---
+
+Orangebar thay thanh tác vụ của Windows 11 bằng một thanh kính nổi, kèm Dynamic Island ở cạnh trên màn hình. App viết bằng Rust, chỉ có một file chạy, không cần quyền quản trị. Thoát app thì thanh tác vụ Windows trở lại ngay.
+
+## Mục lục
+
+- [Cài đặt](#cài-đặt)
+- [Tính năng](#tính-năng)
+- [Phím tắt](#phím-tắt)
+- [Tùy biến](#tùy-biến)
+- [Cập nhật](#cập-nhật)
+- [Gỡ cài đặt](#gỡ-cài-đặt)
+- [Hỏi đáp](#hỏi-đáp)
+- [Quyền riêng tư](#quyền-riêng-tư)
+- [Giới hạn đã biết](#giới-hạn-đã-biết)
+- [Tự build từ mã nguồn](#tự-build-từ-mã-nguồn)
+- [Giấy phép và ghi công](#giấy-phép-và-ghi-công)
+
+## Cài đặt
+
+**Cần có:** Windows 11, bản 64-bit (x64).
+
+1. Mở [trang tải về](https://github.com/datwork281/orangebar/releases/latest).
+2. Tải file `Orangebar-Setup-….exe`.
+3. Chạy file đó và làm theo các bước. Bạn có thể chọn khởi động cùng Windows và đặt biểu tượng ngoài màn hình nền.
+
+> [!NOTE]
+> App chưa có chữ ký số, nên Windows có thể hiện cảnh báo SmartScreen. Chỉ tải từ trang này. Nếu tin tưởng nguồn tải, bấm **Thông tin thêm → Vẫn chạy**.
+
+| File trong mỗi bản | Dùng để làm gì |
+|---|---|
+| `Orangebar-Setup-….exe` | Bộ cài. Dành cho người cài lần đầu. |
+| `orangebar.exe` | Chính app. Chức năng tự cập nhật tải file này. |
+| `orangebar-source-….zip` | Mã nguồn của bản đó. |
+
+## Tính năng
+
+### Thanh tác vụ
+
+- Tự ẩn và nổi trên cửa sổ, không làm cửa sổ đổi cỡ. Chạm mép màn hình để gọi thanh ra.
+- Cũng có thể chỉ ẩn khi bị cửa sổ che, hoặc luôn hiện.
+- Biểu tượng phóng to khi rê chuột. Kéo để đổi chỗ.
+- Kéo file thả lên một ứng dụng để mở file bằng ứng dụng đó.
+- Rê chuột lên ứng dụng để xem trước cửa sổ và điều khiển nhạc.
+- Góc phải có ứng dụng chạy nền, ngày giờ, cài đặt nhanh và nút hiện màn hình nền.
+- Hiện được trên nhiều màn hình.
+
+### Dynamic Island
+
+Island cho bạn biết việc đang diễn ra:
+
+- Bài hát đang phát, ưu tiên Spotify kể cả khi đang tạm dừng.
+- Thông báo, mức âm lượng, hẹn giờ, sự kiện sắp tới.
+- Mã đăng nhập trong tin nhắn: bấm một lần để chép.
+- Ảnh chụp màn hình: kéo thẳng vào ứng dụng khác.
+- Micro hoặc camera đang được dùng.
+
+Bấm vào Island để mở bảng chính: trình phát nhạc, hẹn giờ, chế độ tập trung, việc cần làm và những mục đã lưu.
+
+### Lời bài hát Spotify
+
+- Lời chạy theo nhạc kiểu karaoke, ngay trên Island hoặc trên thanh.
+- Lời lấy từ [LRCLIB](https://lrclib.net). Bài nào ở đó không có lời thì app cũng không có.
+
+### Start và tìm kiếm
+
+- Ứng dụng xếp theo chữ cái, kèm mục mở gần đây.
+- Cài đặt nhanh nằm ngay trong Start: Mạng, Wi-Fi, Bluetooth, Âm thanh, độ sáng và âm lượng có phần trăm.
+- Tìm ứng dụng, file, cài đặt và web.
+- Gõ phép tính để ra kết quả.
+- Lệnh nhanh: `timer 10` để hẹn giờ 10 phút; `yt`, `gh`, `wiki`, `maps` kèm từ khóa để tìm ở YouTube, GitHub, Wikipedia, Google Maps.
+
+### Cài đặt nhanh và lịch
+
+- Mạng, Wi-Fi, Bluetooth, đầu ra âm thanh, âm lượng từng ứng dụng, độ sáng.
+- Yên tĩnh, tập trung, sáng/tối, chụp hình, bộ chọn màu, đèn đêm.
+- Lịch nằm ngay bên dưới. Gõ câu như `bữa trưa 13:00` để thêm việc.
+- Nối được với Google Calendar và Google Tasks, hoặc địa chỉ lịch `.ics`.
+
+### Hiệu ứng cửa sổ
+
+- Cửa sổ thu vào biểu tượng khi thu nhỏ và bung ra khi mở.
+- Ba kiểu: **Thần đèn**, **Nảy**, **Lướt**. Tắt được, chỉnh được tốc độ.
+
+### Bảng tạm và chuyển cửa sổ
+
+- <kbd>Win</kbd>+<kbd>V</kbd> mở những gì bạn đã chép: chữ, ảnh, file. Có tìm kiếm, ghim và phân loại.
+- <kbd>Alt</kbd>+<kbd>Tab</kbd> hiện hình cửa sổ. Gõ chữ để lọc, bấm <kbd>Delete</kbd> để đóng cửa sổ.
+
+## Phím tắt
+
+| Phím | Việc |
+|---|---|
+| <kbd>Win</kbd> | Start và tìm kiếm |
+| <kbd>Win</kbd>+<kbd>1</kbd>…<kbd>9</kbd> | Mở hoặc chuyển tới ứng dụng trên thanh |
+| <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd>…<kbd>9</kbd> | Mở cửa sổ mới của ứng dụng đó |
+| <kbd>Win</kbd>+<kbd>A</kbd> | Cài đặt nhanh |
+| <kbd>Win</kbd>+<kbd>N</kbd> | Thông báo |
+| <kbd>Win</kbd>+<kbd>B</kbd> | Ứng dụng chạy nền |
+| <kbd>Win</kbd>+<kbd>V</kbd> | Những gì đã chép |
+| <kbd>Win</kbd>+<kbd>Ctrl</kbd>+<kbd>V</kbd> | Âm thanh |
+| <kbd>Alt</kbd>+<kbd>Tab</kbd> | Chuyển cửa sổ |
+| <kbd>Ctrl</kbd>+<kbd>Enter</kbd> | Mở kết quả tìm kiếm với quyền quản trị |
+| <kbd>Esc</kbd> | Đóng bảng đang mở |
+
+Muốn trả phím nào về cho Windows, vào **Cài đặt → Phím tắt**.
+
+## Tùy biến
+
+Mở Cài đặt bằng nút ở góc trái của thanh. Trang này có ô tìm kiếm.
+
+| Mục | Chỉnh được gì |
+|---|---|
+| **Giao diện** | Bộ màu, sáng/tối, màu nhấn, độ trong suốt, kiểu chữ, hiệu ứng cửa sổ |
+| **Thanh và Island** | Vị trí, cách ẩn, cỡ biểu tượng, Thùng rác, bảng nổi |
+| **Island của bạn** | Giờ, ngày, thời tiết, pin, câu của bạn, cỡ, độ bo tròn, nền đen |
+| **Nhạc và lời** | Chỗ hiện lời, giữ Island khi đang hát, màu theo ảnh bìa |
+| **Bảng chính** | Hẹn giờ, mục đã lưu, việc cần làm, lịch, độ dài phiên tập trung |
+| **Start và tìm kiếm** | Số cột, cài đặt nhanh trong Start, tìm file, file gần đây |
+| **Thông báo** | Không làm phiền, mã đăng nhập, ảnh chụp màn hình |
+| **Thời tiết và tài khoản** | Thành phố, lịch, Google |
+
+Có tám bộ màu sẵn: Cam, Đại dương, Rừng xanh, Oải hương, Than chì, Hoa đào, Nắng sớm, Theo hình nền. Bạn cũng lưu được bộ màu của mình.
+
+Giao diện có tiếng Việt và tiếng Anh. Cài đặt nằm ở `%LOCALAPPDATA%\Orangebar\config.toml`, sửa tay được.
+
+## Cập nhật
+
+1. Khi có bản mới, Island sẽ báo.
+2. Bấm vào để xem có gì mới, rồi bấm **Cập nhật ngay**.
+3. App tải bản mới, kiểm tra mã SHA-256, thay file rồi tự mở lại.
+
+Không có gì được cài khi bạn chưa bấm. Nếu bản mới không khởi động được, app tự quay về bản cũ.
+
+Muốn kiểm tra ngay hoặc tắt việc tìm bản mới, vào **Cài đặt → Giới thiệu**. Bản 1.0.1 trở về trước chưa có chức năng này: hãy tải bộ cài và chạy đè lên một lần. Cài đặt của bạn được giữ nguyên.
+
+Xem các thay đổi ở [trang phát hành](https://github.com/datwork281/orangebar/releases).
+
+## Gỡ cài đặt
+
+Vào **Cài đặt Windows → Ứng dụng → Ứng dụng đã cài đặt → Orangebar → Gỡ cài đặt**. App sẽ hỏi bạn muốn giữ hay xóa cài đặt và ghi chú.
+
+## Hỏi đáp
+
+<details>
+<summary><b>Thanh tác vụ Windows không hiện lại thì làm sao?</b></summary>
+
+Bình thường nó tự trở lại, kể cả khi Orangebar bị lỗi, vì có một tiến trình nhỏ canh việc này. Nếu vẫn chưa thấy, bấm <kbd>Win</kbd>+<kbd>R</kbd> và chạy:
+
+```
+"%LOCALAPPDATA%\Programs\Orangebar\orangebar.exe" --restore
+```
+
+</details>
+
+<details>
+<summary><b>Bài hát không có lời?</b></summary>
+
+Lời lấy từ LRCLIB, nơi cộng đồng đóng góp. Có thể ở đó chưa có bài này, hoặc tên bài trên Spotify khác với tên họ lưu.
+
+</details>
+
+<details>
+<summary><b>Không thấy thông báo trong Island?</b></summary>
+
+Windows phải cho phép Orangebar đọc thông báo. Vào **Cài đặt → Thông báo** trong app và làm theo dòng nhắc ở đó.
+
+</details>
+
+<details>
+<summary><b>Hiệu ứng không chạy?</b></summary>
+
+Kiểm tra **Cài đặt Windows → Trợ năng → Hiệu ứng hình ảnh → Hiệu ứng hoạt hình**. Khi mục đó tắt, Orangebar cũng không chạy hiệu ứng.
+
+</details>
+
+<details>
+<summary><b>Thử mà không thay thanh tác vụ được không?</b></summary>
+
+Được. Thoát Orangebar rồi chạy `orangebar.exe --try`. App chạy cạnh thanh tác vụ Windows và không chiếm phím nào.
+
+</details>
+
+<details>
+<summary><b>Các lệnh khác</b></summary>
+
+| Lệnh | Việc |
+|---|---|
+| `orangebar.exe` | Chạy app, hoặc mở cài đặt nếu app đang chạy |
+| `--try` | Chạy thử cạnh thanh tác vụ Windows |
+| `--quit` | Thoát app |
+| `--restore` | Trả lại thanh tác vụ Windows |
+| `--install` / `--uninstall` | Cài / gỡ |
+| `--version` | Xem phiên bản |
+
+</details>
+
+Gặp lỗi khác? [Mở một issue](https://github.com/datwork281/orangebar/issues), ghi phiên bản Orangebar, phiên bản Windows và cách làm lỗi xuất hiện lại. Có ảnh thì càng tốt.
+
+## Quyền riêng tư
+
+Orangebar không có tài khoản, không theo dõi và không gửi thống kê. Ghi chú, bảng tạm và cài đặt nằm trên máy bạn, trong `%LOCALAPPDATA%\Orangebar`.
+
+App chỉ kết nối mạng cho những việc sau:
+
+| Việc | Gửi gì, tới đâu | Mặc định |
+|---|---|---|
+| Lời bài hát | Tên bài và ca sĩ, tới LRCLIB | Bật |
+| Tìm bản mới | Câu hỏi về bản mới nhất, tới GitHub | Bật |
+| Thời tiết | Tên và tọa độ thành phố bạn chọn, tới Open-Meteo | Tắt |
+| Lịch `.ics` | Yêu cầu tới địa chỉ bạn thêm | Tắt |
+| Google Calendar và Tasks | Dữ liệu lịch và việc cần làm, giữa máy bạn và Google | Tắt |
+| Đóng góp GitHub | Tên người dùng bạn nhập, tới GitHub | Tắt |
+
+Tìm kiếm web mở trong trình duyệt của bạn. Bảng tạm bỏ qua những gì trình quản lý mật khẩu đánh dấu là riêng tư, và tắt được trong **Cài đặt → Quyền riêng tư**.
+
+## Giới hạn đã biết
+
+- Chỉ chạy trên Windows 11 x64. Không có bản 32-bit và ARM64.
+- Màn hình ảo và <kbd>Win</kbd>+<kbd>Tab</kbd> vẫn là của Windows.
+- Khi cửa sổ chạy với quyền quản trị đang ở trước, phím <kbd>Win</kbd> và <kbd>Alt</kbd>+<kbd>Tab</kbd> hoạt động như Windows gốc.
+- Đèn đêm và Truyền chỉ mở trang tương ứng của Windows.
+
+## Tự build từ mã nguồn
+
+Mã nguồn đi kèm mỗi bản trong file `orangebar-source-….zip`. Cần [Rust](https://rustup.rs) 1.90 trở lên và Visual Studio C++ Build Tools.
+
+```powershell
+cargo build --release -p smooth-shell
+```
+
+File chạy nằm ở `target\release\orangebar.exe`. Để tạo bộ cài, cài thêm [NSIS](https://nsis.sourceforge.io) rồi chạy:
+
+```powershell
+makensis installer\orangebar.nsi
+```
+
+| Thư mục | Nội dung |
+|---|---|
+| `crates/shell` | App: thanh, Island, Start, cài đặt |
+| `crates/platform` | Phần nói chuyện với Windows: cửa sổ, âm thanh, nhạc, mạng |
+| `crates/core` | Phần xử lý không cần Windows, có kiểm thử |
+| `crates/compose` | Vẽ kính, chữ, bóng và chuyển động |
+| `crates/motion`, `crates/shapes` | Lò xo chuyển động, màu và hình |
+| `installer` | Bộ cài NSIS |
+
+Tên `smooth` trong mã là của dự án gốc và được giữ lại.
+
+## Giấy phép và ghi công
+
+Orangebar là phần mềm tự do theo [GNU GPL phiên bản 3](https://www.gnu.org/licenses/gpl-3.0.html). Bạn được dùng, sửa và chia sẻ. Nếu phát hành bản đã sửa, bạn cũng phải kèm mã nguồn theo cùng giấy phép.
+
+Dự án này có được nhờ:
+
+- **[Smooth](https://github.com/fursonek/smooth)** của fursonek và các cộng sự, GPL-3.0. Orangebar là bản sửa đổi từ Smooth.
+- **[Lucent Obsidian](https://github.com/Ayoub-Yone/Lucent-Obsidian)** của Ayoub-Yone, MIT. Hiệu ứng cửa sổ lấy từ đây.
+- **[Poppins](https://github.com/itfoundry/Poppins)**, SIL OFL 1.1, bản có chữ Việt của Vntype.Com và FontZin.Com.
+- **[LRCLIB](https://lrclib.net)** cho lời bài hát, **[Open-Meteo](https://open-meteo.com)** cho thời tiết (CC BY 4.0).
+
+Orangebar là dự án độc lập, không liên quan đến Microsoft, Spotify, Apple hay dự án Smooth.
+
+---
+
+## English
+
+**Orangebar** replaces the Windows 11 taskbar with a floating glass bar and a Dynamic Island at the top of the screen. It is written in Rust, is a single program file and needs no administrator rights. Quit it and the Windows taskbar is back at once.
+
+- **Island:** music, karaoke lyrics for Spotify, notifications, timers, login codes and screenshots.
+- **Start:** apps by letter, recent items, search and quick settings in one place.
+- **Windows:** genie, pop and glide animations with adjustable speed.
+- **Look:** eight colour sets, your own colours, transparency and an island you put together yourself.
+- **Languages:** Vietnamese and English.
+
+**Install:** get `Orangebar-Setup-….exe` from the [latest release](https://github.com/datwork281/orangebar/releases/latest). It needs 64-bit Windows 11. The program is not code-signed, so SmartScreen may warn you. Later versions are offered inside the app and installed only when you click.
+
+**Licence:** GPL-3.0. Based on [Smooth](https://github.com/fursonek/smooth) by fursonek and its contributors, with window animations from [Lucent Obsidian](https://github.com/Ayoub-Yone/Lucent-Obsidian) (MIT). Not connected with Microsoft.
