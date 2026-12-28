@@ -137,7 +137,9 @@ pub struct Glass {
     shades: RefCell<Option<(Shade, Shade)>>,
     /// The colours at the top and the bottom.
     stops: RefCell<Option<[CompositionColorGradientStop; 2]>>,
-    worn: Cell<Option<((Color, Color), Height)>>,
+    /// The brightest that shows through.
+    cap: RefCell<Option<CompositionColorBrush>>,
+    worn: Cell<Option<(Palette, Height)>>,
 }
 
 const NAMES: [&HSTRING; 5] = [h!("px"), h!("py"), h!("w"), h!("h"), h!("r")];
@@ -215,6 +217,7 @@ impl Glass {
             frost: RefCell::new(None),
             shades: RefCell::new(None),
             stops: RefCell::new(None),
+            cap: RefCell::new(None),
             worn: Cell::new(None),
         })
     }
@@ -242,17 +245,21 @@ impl Glass {
 
     /// It turns into something else, an island into a panel or back: other colours, another height.
     pub fn wear(&self, p: &Palette, height: Height, time: Duration) -> Result<()> {
-        let Some((tint, was)) = self.worn.get().filter(|w| *w != (p.tint, height)) else { return Ok(()) };
-        if let Some(stops) = self.stops.borrow().as_ref().filter(|_| tint != p.tint) {
-            for (stop, to) in stops.iter().zip([p.tint.0, p.tint.1]) {
-                let a = self.gfx.compositor.CreateColorKeyFrameAnimation()?;
-                a.InsertKeyFrame(1.0, ui_color(to))?;
-                // Not at once even without movement: see "Movement" in DESIGN.md.
-                a.SetDuration(span(time.max(Duration::from_millis(1))))?;
-                stop.StartAnimation(h!("Color"), &a)?;
-            }
+        let Some((old, was)) = self.worn.get().filter(|w| *w != (*p, height)) else { return Ok(()) };
+        let to = |c: Color| -> Result<ColorKeyFrameAnimation> {
+            let a = self.gfx.compositor.CreateColorKeyFrameAnimation()?;
+            a.InsertKeyFrame(1.0, ui_color(c))?;
+            a.SetDuration(span(time.max(Duration::from_millis(1))))?;
+            Ok(a)
+        };
+        if let Some([top, bottom]) = self.stops.borrow().as_ref().filter(|_| old.tint != p.tint) {
+            top.StartAnimation(h!("Color"), &to(p.tint.0)?)?;
+            bottom.StartAnimation(h!("Color"), &to(p.tint.1)?)?;
         }
-        self.worn.set(Some((p.tint, height)));
+        if let Some(cap) = self.cap.borrow().as_ref().filter(|_| old.cap != p.cap) {
+            cap.StartAnimation(h!("Color"), &to(p.cap)?)?;
+        }
+        self.worn.set(Some((*p, height)));
         if was != height {
             self.cast(height)?;
         }
@@ -267,22 +274,37 @@ impl Glass {
         self.shadow.StartAnimation(h!("Size"), &self.expr(&HSTRING::from(format!("Vector2(g.w + g.ew + {}, g.h + {})", r * 2.0, r * 2.0)))?)
     }
 
+    /// `source`, an effect on `behind`, but nowhere brighter than `cap`. The compositor does it by itself, so nobody has to look
+    /// at the screen to know what the glass is over.
+    fn capped(&self, source: IGraphicsEffectSource, behind: &CompositionBrush, cap: Color) -> Result<CompositionEffectBrush> {
+        let c = &self.gfx.compositor;
+        let limit = CompositionEffectSourceParameter::Create(h!("cap"))?;
+        let brush = c.CreateEffectFactory(&Effect::darken(source, limit.cast()?))?.CreateBrush()?;
+        let cap = c.CreateColorBrushWithColor(ui_color(cap))?;
+        brush.SetSourceParameter(h!("behind"), behind)?;
+        brush.SetSourceParameter(h!("cap"), &cap)?;
+        self.cap.replace(Some(cap));
+        Ok(brush)
+    }
+
     pub fn style(&self, s: &GlassStyle, p: &Palette, height: Height) -> Result<()> {
         let c = &self.gfx.compositor;
+        self.cap.replace(None);
         match &s.backdrop {
             Backdrop::Live => {
                 if let Ok(behind) = c.CreateHostBackdropBrush() {
                     // Raw blur washes colours out; put some life back.
                     let src = CompositionEffectSourceParameter::Create(h!("behind"))?;
                     let fx = Effect::saturation(src.cast::<IGraphicsEffectSource>()?, if p.dark { 1.55 } else { 1.35 });
-                    let brush = c.CreateEffectFactory(&fx)?.CreateBrush()?;
-                    brush.SetSourceParameter(h!("behind"), &behind)?;
-                    self.backdrop.SetBrush(&brush)?;
+                    self.backdrop.SetBrush(&self.capped(fx.cast()?, &behind.cast()?, p.cap)?)?;
                 } else {
                     self.backdrop.SetBrush(&c.CreateColorBrushWithColor(ui_color(p.solid))?)?;
                 }
             }
-            Backdrop::Wallpaper(b) => self.backdrop.SetBrush(b)?,
+            Backdrop::Wallpaper(b) => {
+                let src = CompositionEffectSourceParameter::Create(h!("behind"))?;
+                self.backdrop.SetBrush(&self.capped(src.cast()?, b, p.cap)?)?;
+            }
             Backdrop::Solid => self.backdrop.SetBrush(&c.CreateColorBrushWithColor(ui_color(p.solid))?)?,
         }
         if let Some(f) = &*self.frost.borrow() {
@@ -324,7 +346,7 @@ impl Glass {
         self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?.SetStrokeBrush(&rim)?;
 
         self.shades.replace(Some((s.low.clone(), s.high.clone())));
-        self.worn.set(Some((p.tint, height)));
+        self.worn.set(Some((*p, height)));
         self.cast(height)
     }
 

@@ -3,6 +3,7 @@
 - Cũng ở trang đó có danh sách những gì cần mạng và gửi tới đâu, kèm công tắc cho lời bài hát, tìm nhạc và tìm bản mới.
 - Sửa: trên một số bản Windows 11, Obar tự mở lại sau khi bạn đã thoát.
 - Cài đặt, Start và mọi bảng khác đọc được cả khi nằm trên cửa sổ trắng, dù kính để trong tới đâu.
+- Thanh tự đậm lên khi nền phía sau sáng, để đọc được giờ và biểu tượng. Trên nền tối, thanh vẫn trong đúng mức bạn đặt.
 - Bóng quanh thanh và Island mỏng và nhạt hơn.
 
 ## 0.2.0

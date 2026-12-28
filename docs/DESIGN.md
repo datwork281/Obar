@@ -50,7 +50,9 @@ cheapest that still looks like glass) and *solid* (also used when Windows is tol
 The live backdrop shows what is behind the *window*, never the glass below in the same window. So a menu, which opens over panels, has a second
 blur between backdrop and tint that takes care of those (`Glass::over`).
 
-The islands wear the tint the user chose. Every panel wears `Palette::legible`: the same colours, dense enough for the quieter
+The islands wear the tint the user chose. With dark glass the backdrop is also held under `Palette::cap`, channel by channel, by a
+"darken" blend in the compositor: over a white window the bar gets dark enough to be read, over a dark one nothing changes, and nobody
+has to look at the screen to know which it is. Every panel wears `Palette::legible`: the same colours, dense enough for the quieter
 text to have a contrast of 4.5 on a card with the worst possible thing behind the glass. Islands are `Height::Low`, with a short
 faint shadow, and panels `Height::High`; `Glass::wear` changes both when an island turns into a panel.
 

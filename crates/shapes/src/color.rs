@@ -141,6 +141,8 @@ pub struct Palette {
     pub on_accent: Color,
     /// Glass tint, top and bottom.
     pub tint: (Color, Color),
+    /// What is behind the glass shows no brighter than this. White: as it is.
+    pub cap: Color,
     /// The opaque fallback when Windows' transparency effects are off.
     pub solid: Color,
     pub rim: Color,
@@ -153,22 +155,29 @@ impl Palette {
     /// What small text needs to be read, by WCAG 2 AA.
     pub const READABLE: f32 = 4.5;
 
-    /// The contrast of the quieter text where it is hardest to read: on a card, with the worst possible thing behind the glass.
-    fn worst(&self, tint: Color) -> f32 {
-        let behind = if self.dark { Color::WHITE } else { Color::BLACK };
+    /// The contrast of the quieter text on a card, with this behind the glass.
+    fn quiet(&self, tint: Color, behind: Color) -> f32 {
         let ground = self.card.over(tint.over(behind));
         self.dim.over(ground).contrast(ground)
     }
     /// The same colours on glass with enough body for text, whatever is behind it. For panels: nobody knows what they open over.
     pub fn legible(mut self) -> Self {
+        let worst = if self.dark { Color::WHITE } else { Color::BLACK };
         let dense = |mut t: Color| {
-            while self.worst(t) < Self::READABLE && t.a < 0.97 {
+            while self.quiet(t, worst) < Self::READABLE && t.a < 0.97 {
                 t.a = (t.a + 0.01).min(0.97);
             }
             t
         };
         self.tint = (dense(self.tint.0), dense(self.tint.1));
+        self.cap = Color::WHITE;
         self
+    }
+    /// The brightest that may show through dark glass before white text gets lost on it. Anything darker is left alone.
+    fn brightest(&self) -> Color {
+        let grey = |i: u32| Color::BLACK.mix(Color::WHITE, i as f32 / 100.0);
+        let fits = |c: &Color| self.quiet(self.tint.0, *c) >= Self::READABLE && self.quiet(self.tint.1, *c) >= Self::READABLE;
+        (0..=100).rev().map(grey).find(fits).unwrap_or(Color::BLACK)
     }
     pub fn new(dark: bool, accent: Color, strength: f32) -> Self {
         let (h, _, _) = accent.hsl();
@@ -177,7 +186,7 @@ impl Palette {
         if dark {
             let base = Color::from_hsl(h, 0.16, 0.075);
             let deep = Color::from_hsl(h, 0.20, 0.055);
-            Self {
+            let mut p = Self {
                 dark,
                 text: rgb(0xf6f6f8),
                 dim: Color::WHITE.alpha(0.66),
@@ -191,12 +200,15 @@ impl Palette {
                 accent,
                 on_accent,
                 tint: (base.alpha(strength), deep.alpha((strength + 0.08).min(0.97))),
+                cap: Color::WHITE,
                 solid: Color::from_hsl(h, 0.10, 0.09),
                 rim: Color::WHITE.alpha(0.16),
                 good: rgb(0x4ade80),
                 warn: rgb(0xfbbf24),
                 bad: rgb(0xf87171),
-            }
+            };
+            p.cap = p.brightest();
+            p
         } else {
             // White glass needs more body than black, or a dark wallpaper makes it look dirty.
             let strength = 1.0 - (1.0 - strength) * 0.62;
@@ -220,6 +232,7 @@ impl Palette {
                 accent,
                 on_accent: Color::WHITE,
                 tint: (base.alpha(strength), base.mix(Color::from_hsl(h, 0.35, 0.9), 0.6).alpha((strength + 0.06).min(0.97))),
+                cap: Color::WHITE,
                 solid: Color::from_hsl(h, 0.16, 0.95),
                 rim: Color::WHITE.alpha(0.7),
                 good: rgb(0x16a34a),
@@ -275,13 +288,33 @@ mod tests {
                     // It stays glass, and what was dense enough stays as it was.
                     assert!(p.tint.0.a <= 0.97 && p.tint.0.a >= thin.tint.0.a);
                     if strength == 0.95 {
-                        assert_eq!(p, thin);
+                        assert_eq!(p, thin, "nor is anything held back behind it");
                     }
                 }
                 // As clear as it can be set, white text on white was what came of it.
                 let thin = Palette::new(dark, rgb(0xf472b6), 0.15);
-                assert!(thin.worst(thin.tint.0) < 3.0);
+                assert!(thin.quiet(thin.tint.0, if dark { Color::WHITE } else { Color::BLACK }) < 3.0);
             }
+        }
+    }
+    #[test]
+    fn the_bar_is_readable_and_as_clear_as_it_was_over_dark() {
+        let least = |a: Color, b: Color| Color { r: a.r.min(b.r), g: a.g.min(b.g), b: a.b.min(b.b), a: 1.0 };
+        for h in (0..360).step_by(15) {
+            let accent = vivid(Color::from_hsl(h as f32, 0.9, 0.4));
+            for strength in [0.15, 0.4, 0.6] {
+                let p = Palette::new(true, accent, strength);
+                for behind in [Color::WHITE, rgb(0x808080), rgb(0xffe000), rgb(0x00ffff), Color::BLACK] {
+                    for tint in [p.tint.0, p.tint.1] {
+                        assert!(p.quiet(tint, least(behind, p.cap)) >= Palette::READABLE, "hue {h} strength {strength}");
+                    }
+                }
+                // Dark windows and wallpapers show through untouched.
+                for behind in [Color::BLACK, rgb(0x202020), rgb(0x1e1e2e), rgb(0x404040)] {
+                    assert_eq!(least(behind, p.cap), behind);
+                }
+            }
+            assert_eq!(Palette::new(false, accent, 0.15).cap, Color::WHITE, "dark text likes it bright");
         }
     }
     #[test]
