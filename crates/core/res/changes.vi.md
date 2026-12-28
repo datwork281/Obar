@@ -1,0 +1,17 @@
+## 0.2.0
+- Tìm tệp trên mọi ổ đĩa, không chỉ nơi Windows lập chỉ mục. Lần đầu Obar đọc các ổ ngầm trong nền. Tắt được trong Cài đặt, Tìm kiếm.
+- Có Everything đang chạy thì Obar hỏi luôn Everything.
+- Tệp bạn hay mở lên đầu, rồi tới tệp mới sửa.
+- Gõ `downloads\báo cáo` để chỉ tìm trong thư mục đó.
+- Trả lời tin nhắn ngay từ danh sách thông báo, không chỉ lúc tin vừa tới.
+- Không làm phiền theo giờ: tự bật, tự tắt. Bật trong Cài đặt, Thông báo.
+
+## 0.1.0
+- Bản đầu tiên mang tên Obar, trước đây là Orangebar. Cài đặt của bạn được giữ, Orangebar cũ được gỡ khi cài.
+- Thanh tác vụ mới cho Windows 11: Island, Start, tìm kiếm, thông báo, trả lời tin nhắn, nhà hát nhạc.
+- Phát bài đã chọn trên Spotify mà không cần đăng nhập, cửa sổ Spotify không hiện ra.
+- Bảng trả lời hiện tối đa ba dòng tin nhắn. Thông báo trả lời được có thêm biểu tượng.
+- Bấm vào chữ cái trong Start để nhảy nhanh.
+- Màn hình chào chọn vị trí bằng hình.
+- Chữ mô tả dễ đọc hơn, vài tên cài đặt rõ hơn.
+- Sửa: tin mới đến khi đang trả lời không còn bị lỡ, ô trả lời không treo ở "Đang gửi…", không phát nhầm bài.

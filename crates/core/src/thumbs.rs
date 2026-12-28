@@ -1,0 +1,140 @@
+//! The buttons an app puts under the picture of its window. Windows documents what an app hands over (`THUMBBUTTON`),
+//! but not how it gets to the taskbar. So this looks for a list of them and takes nothing that is not surely one.
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Thumb {
+    /// Which of the others are given: 1 a picture from a list, 2 an icon, 4 the words, 8 the flags.
+    pub mask: u32,
+    pub id: u32,
+    pub icon: u64,
+    pub tip: String,
+    pub flags: u32,
+}
+
+struct Shape {
+    icon: usize,
+    wide: bool,
+    tip: usize,
+    flags: usize,
+    size: usize,
+}
+const TIP: usize = 260;
+/// As 64-bit programs have it, and as 32-bit ones do.
+const SHAPES: [Shape; 2] = [Shape { icon: 16, wide: true, tip: 24, flags: 544, size: 552 }, Shape { icon: 12, wide: false, tip: 16, flags: 536, size: 540 }];
+/// Windows has room for no more.
+const MOST: usize = 7;
+
+fn u32_at(b: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(b.get(at..at + 4)?.try_into().ok()?))
+}
+fn one(b: &[u8], s: &Shape) -> Option<Thumb> {
+    let b = b.get(..s.size)?;
+    let mask = u32_at(b, 0)?;
+    let id = u32_at(b, 4)?;
+    let flags = if mask & 8 != 0 { u32_at(b, s.flags)? } else { 0 };
+    // An app hears of a click by 16 bits.
+    if mask == 0 || mask > 15 || id > 0xffff || flags > 0x3f {
+        return None;
+    }
+    let tip = if mask & 4 != 0 {
+        let units: Vec<u16> = b[s.tip..s.tip + TIP * 2].as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
+        let end = units.iter().position(|u| *u == 0)?;
+        let t = String::from_utf16(&units[..end]).ok()?;
+        if t.chars().any(|c| c.is_control() && !c.is_whitespace()) {
+            return None;
+        }
+        t.trim().to_string()
+    } else {
+        String::new()
+    };
+    let icon = u32_at(b, s.icon)? as u64 | if s.wide { (u32_at(b, s.icon + 4)? as u64) << 32 } else { 0 };
+    if mask & 2 != 0 && icon == 0 {
+        return None;
+    }
+    Some(Thumb { mask, id, icon: if mask & 2 != 0 { icon } else { 0 }, tip, flags })
+}
+
+/// `None` when there is nothing in it that is a list of buttons.
+pub fn read(b: &[u8]) -> Option<Vec<Thumb>> {
+    let mut best: Option<Vec<Thumb>> = None;
+    for s in &SHAPES {
+        // Something may stand before the first: how many there are, or whose they are.
+        for from in [0, 4, 8, 12, 16, 24] {
+            let mut all: Vec<Thumb> = vec![];
+            while all.len() < MOST {
+                let Some(t) = b.get(from + all.len() * s.size..).and_then(|b| one(b, s)).filter(|t| !all.iter().any(|a| a.id == t.id)) else { break };
+                all.push(t);
+            }
+            // One that says how many there are is right about it.
+            if let Some(n) = (0..from).step_by(4).filter_map(|i| u32_at(b, i)).find(|n| *n as usize == all.len()) {
+                all.truncate(n as usize);
+            }
+            // Words or an icon, or it could be anything.
+            if all.iter().any(|t| t.icon != 0 || !t.tip.is_empty()) && best.as_ref().is_none_or(|b| b.len() < all.len()) {
+                best = Some(all);
+            }
+        }
+    }
+    best
+}
+
+/// What is new about buttons that are already there. Windows does not take more of them later.
+pub fn update(old: &mut [Thumb], new: &[Thumb]) {
+    for n in new {
+        if let Some(o) = old.iter_mut().find(|o| o.id == n.id) {
+            if n.mask & 2 != 0 {
+                o.icon = n.icon;
+            }
+            if n.mask & 4 != 0 {
+                o.tip.clone_from(&n.tip);
+            }
+            if n.mask & 8 != 0 {
+                o.flags = n.flags;
+            }
+            o.mask |= n.mask;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bytes(s: &Shape, id: u32, icon: u32, tip: &str, flags: u32) -> Vec<u8> {
+        let mut b = vec![0; s.size];
+        let mask = 2 | 8 | if tip.is_empty() { 0 } else { 4 };
+        b[..4].copy_from_slice(&(mask as u32).to_le_bytes());
+        b[4..8].copy_from_slice(&id.to_le_bytes());
+        b[s.icon..s.icon + 4].copy_from_slice(&icon.to_le_bytes());
+        for (i, u) in tip.encode_utf16().enumerate() {
+            b[s.tip + i * 2..s.tip + i * 2 + 2].copy_from_slice(&u.to_le_bytes());
+        }
+        b[s.flags..s.flags + 4].copy_from_slice(&flags.to_le_bytes());
+        b
+    }
+    #[test]
+    fn buttons_are_found_wherever_they_start() {
+        for s in &SHAPES {
+            for head in [vec![], vec![2, 0, 0, 0], vec![2, 0, 0, 0, 0, 0, 0, 0]] {
+                let b = [head, bytes(s, 40001, 77, "Tắt micrô", 0), bytes(s, 40002, 78, "Tắt tiếng", 1), vec![0; 600]].concat();
+                let v = read(&b).unwrap();
+                assert_eq!(v.iter().map(|t| (t.id, t.icon, t.tip.as_str(), t.flags)).collect::<Vec<_>>(), [(40001, 77, "Tắt micrô", 0), (40002, 78, "Tắt tiếng", 1)]);
+            }
+        }
+    }
+    #[test]
+    fn anything_else_is_no_button() {
+        for b in [vec![], vec![0; 2000], vec![0xff; 2000], (0..2000).map(|i| (i * 7 % 251) as u8).collect::<Vec<_>>(), vec![1; 100]] {
+            assert_eq!(read(&b), None);
+        }
+    }
+    #[test]
+    fn an_update_changes_only_what_it_says() {
+        let t = |mask, icon, tip: &str, flags| Thumb { mask, id: 5, icon, tip: tip.into(), flags };
+        let mut v = vec![t(14, 7, "Tắt micrô", 0)];
+        update(&mut v, &[t(2, 9, "", 0)]);
+        assert_eq!(v, [t(14, 9, "Tắt micrô", 0)]);
+        update(&mut v, &[t(12, 0, "Bật micrô", 1), Thumb { id: 6, ..t(14, 1, "x", 0) }]);
+        assert_eq!(v, [t(14, 9, "Bật micrô", 1)]);
+    }
+}
