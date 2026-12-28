@@ -63,6 +63,9 @@ Orangebar thay thanh tác vụ của Windows 11 bằng một thanh kính nổi, 
 - Kéo file thả lên một ứng dụng để mở file bằng ứng dụng đó.
 - Rê chuột lên ứng dụng để xem trước cửa sổ và điều khiển nhạc.
 - Góc phải có ứng dụng chạy nền, ngày giờ, cài đặt nhanh và nút hiện màn hình nền.
+- Số chưa đọc và tiến độ tải hiện trên biểu tượng. Bấm phải để thấy việc hay dùng và tệp gần đây.
+- Màn hình ảo ngay trên thanh: bấm số để đổi, lăn chuột để qua lại.
+- Có thể cho mỗi cửa sổ một nút có tên.
 - Hiện được trên nhiều màn hình.
 
 ### Dynamic Island
@@ -70,23 +73,29 @@ Orangebar thay thanh tác vụ của Windows 11 bằng một thanh kính nổi, 
 Island cho bạn biết việc đang diễn ra:
 
 - Bài hát đang phát, ưu tiên Spotify kể cả khi đang tạm dừng.
-- Thông báo, mức âm lượng, hẹn giờ, sự kiện sắp tới.
+- Thông báo, mức âm lượng, hẹn giờ, sự kiện sắp tới. Bảng thông báo của Windows không hiện chồng lên.
+- Thông báo của Telegram và các ứng dụng tự vẽ thông báo.
 - Mã đăng nhập trong tin nhắn: bấm một lần để chép.
 - Ảnh chụp màn hình: kéo thẳng vào ứng dụng khác.
 - Micro hoặc camera đang được dùng.
+- File bạn kéo lên để tạm, chờ kéo sang ứng dụng khác.
 
-Bấm vào Island để mở bảng chính: trình phát nhạc, hẹn giờ, chế độ tập trung, việc cần làm và những mục đã lưu.
+Khi che tab hay nút của cửa sổ, Island thu thành một vạch mỏng. Rê chuột vào vạch để bung ra. Bài mới hay thông báo vẫn hiện vài giây rồi tự ẩn.
 
-### Lời bài hát Spotify
+Bấm vào Island để mở bảng chính, hoặc nhà hát khi đang có nhạc. Bảng chính có trình phát nhạc, hẹn giờ, chế độ tập trung, việc cần làm và những mục đã lưu.
 
+### Nhạc và lời bài hát
+
+- Bấm vào bài hát trên Island để mở nhà hát: bìa lớn, nút điều khiển và âm lượng riêng của ứng dụng phát nhạc. Dùng được với mọi ứng dụng hiện trong ô điều khiển nhạc của Windows.
+- Riêng Spotify có lời. Bấm một câu để nhảy tới đó. Lời lệch nhịp thì chỉnh được cho từng bài.
 - Lời chạy theo nhạc kiểu karaoke, ngay trên Island hoặc trên thanh.
 - Lời lấy từ [LRCLIB](https://lrclib.net). Bài nào ở đó không có lời thì app cũng không có.
 
 ### Start và tìm kiếm
 
-- Ứng dụng xếp theo chữ cái, kèm mục mở gần đây.
+- Ứng dụng xếp theo chữ cái, kèm mục mở gần đây. Mục gỡ cài đặt, trợ giúp nằm trong menu chuột phải của ứng dụng.
 - Cài đặt nhanh nằm ngay trong Start: Mạng, Wi-Fi, Bluetooth, Âm thanh, độ sáng và âm lượng có phần trăm.
-- Tìm ứng dụng, file, cài đặt và web.
+- Tìm ứng dụng, file, cài đặt và web. Dòng đầu cho biết Enter sẽ làm gì. Gõ `%appdata%` hay `tải xuống` để mở thư mục.
 - Gõ phép tính để ra kết quả.
 - Lệnh nhanh: `timer 10` để hẹn giờ 10 phút; `yt`, `gh`, `wiki`, `maps` kèm từ khóa để tìm ở YouTube, GitHub, Wikipedia, Google Maps.
 
@@ -95,12 +104,12 @@ Bấm vào Island để mở bảng chính: trình phát nhạc, hẹn giờ, ch
 - Mạng, Wi-Fi, Bluetooth, đầu ra âm thanh, âm lượng từng ứng dụng, độ sáng.
 - Yên tĩnh, tập trung, sáng/tối, chụp hình, bộ chọn màu, đèn đêm.
 - Lịch nằm ngay bên dưới. Gõ câu như `bữa trưa 13:00` để thêm việc.
-- Nối được với Google Calendar và Google Tasks, hoặc địa chỉ lịch `.ics`.
+- Nối được với lịch khác qua địa chỉ `.ics`.
 
 ### Hiệu ứng cửa sổ
 
-- Cửa sổ thu vào biểu tượng khi thu nhỏ và bung ra khi mở.
-- Ba kiểu: **Thần đèn**, **Nảy**, **Lướt**. Tắt được, chỉnh được tốc độ.
+- Hiệu ứng khi thu nhỏ và mở lại cửa sổ.
+- Hai kiểu: **Nảy** và **Lướt**. Tắt được, chỉnh được tốc độ.
 
 ### Bảng tạm và chuyển cửa sổ
 
@@ -114,6 +123,10 @@ Bấm vào Island để mở bảng chính: trình phát nhạc, hẹn giờ, ch
 | <kbd>Win</kbd> | Start và tìm kiếm |
 | <kbd>Win</kbd>+<kbd>1</kbd>…<kbd>9</kbd> | Mở hoặc chuyển tới ứng dụng trên thanh |
 | <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd>…<kbd>9</kbd> | Mở cửa sổ mới của ứng dụng đó |
+| <kbd>Win</kbd>+<kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>9</kbd> | Chuyển qua các cửa sổ của ứng dụng đó |
+| <kbd>Win</kbd>+<kbd>Alt</kbd>+<kbd>1</kbd>…<kbd>9</kbd> | Menu của ứng dụng đó |
+| <kbd>Win</kbd>+<kbd>T</kbd> | Đi dọc thanh bằng bàn phím |
+| <kbd>Win</kbd>+<kbd>X</kbd> | Menu công cụ Windows |
 | <kbd>Win</kbd>+<kbd>A</kbd> | Cài đặt nhanh |
 | <kbd>Win</kbd>+<kbd>N</kbd> | Thông báo |
 | <kbd>Win</kbd>+<kbd>B</kbd> | Ứng dụng chạy nền |
@@ -138,7 +151,7 @@ Mở Cài đặt bằng nút ở góc trái của thanh. Trang này có ô tìm 
 | **Bảng chính** | Hẹn giờ, mục đã lưu, việc cần làm, lịch, độ dài phiên tập trung |
 | **Start và tìm kiếm** | Số cột, cài đặt nhanh trong Start, tìm file, file gần đây |
 | **Thông báo** | Không làm phiền, mã đăng nhập, ảnh chụp màn hình |
-| **Thời tiết và tài khoản** | Thành phố, lịch, Google |
+| **Thời tiết và lịch** | Thành phố, địa chỉ lịch |
 
 Có tám bộ màu sẵn: Cam, Đại dương, Rừng xanh, Oải hương, Than chì, Hoa đào, Nắng sớm, Theo hình nền. Bạn cũng lưu được bộ màu của mình.
 
@@ -229,7 +242,6 @@ App chỉ kết nối mạng cho những việc sau:
 | Tìm bản mới | Câu hỏi về bản mới nhất, tới GitHub | Bật |
 | Thời tiết | Tên và tọa độ thành phố bạn chọn, tới Open-Meteo | Tắt |
 | Lịch `.ics` | Yêu cầu tới địa chỉ bạn thêm | Tắt |
-| Google Calendar và Tasks | Dữ liệu lịch và việc cần làm, giữa máy bạn và Google | Tắt |
 | Đóng góp GitHub | Tên người dùng bạn nhập, tới GitHub | Tắt |
 
 Tìm kiếm web mở trong trình duyệt của bạn. Bảng tạm bỏ qua những gì trình quản lý mật khẩu đánh dấu là riêng tư, và tắt được trong **Cài đặt → Quyền riêng tư**.
@@ -237,7 +249,7 @@ Tìm kiếm web mở trong trình duyệt của bạn. Bảng tạm bỏ qua nh�
 ## Giới hạn đã biết
 
 - Chỉ chạy trên Windows 11 x64. Không có bản 32-bit và ARM64.
-- Màn hình ảo và <kbd>Win</kbd>+<kbd>Tab</kbd> vẫn là của Windows.
+- <kbd>Win</kbd>+<kbd>Tab</kbd> vẫn là của Windows.
 - Khi cửa sổ chạy với quyền quản trị đang ở trước, phím <kbd>Win</kbd> và <kbd>Alt</kbd>+<kbd>Tab</kbd> hoạt động như Windows gốc.
 - Đèn đêm và Truyền chỉ mở trang tương ứng của Windows.
 
@@ -274,7 +286,7 @@ Dự án này có được nhờ:
 
 - **[Smooth](https://github.com/fursonek/smooth)** của fursonek và các cộng sự, GPL-3.0. Orangebar là bản sửa đổi từ Smooth.
 - **[Lucent Obsidian](https://github.com/Ayoub-Yone/Lucent-Obsidian)** của Ayoub-Yone, MIT. Hiệu ứng cửa sổ lấy từ đây.
-- **[Poppins](https://github.com/itfoundry/Poppins)**, SIL OFL 1.1, bản có chữ Việt của Vntype.Com và FontZin.Com.
+- **[Be Vietnam Pro](https://github.com/bettergui/BeVietnamPro)**, SIL OFL 1.1, font chữ của app.
 - **[LRCLIB](https://lrclib.net)** cho lời bài hát, **[Open-Meteo](https://open-meteo.com)** cho thời tiết (CC BY 4.0).
 
 Orangebar là dự án độc lập, không liên quan đến Microsoft, Spotify, Apple hay dự án Smooth.
@@ -285,9 +297,9 @@ Orangebar là dự án độc lập, không liên quan đến Microsoft, Spotify
 
 **Orangebar** replaces the Windows 11 taskbar with a floating glass bar and a Dynamic Island at the top of the screen. It is written in Rust, is a single program file and needs no administrator rights. Quit it and the Windows taskbar is back at once.
 
-- **Island:** music, karaoke lyrics for Spotify, notifications, timers, login codes and screenshots.
+- **Island:** music with a stage of its own, karaoke lyrics for Spotify, notifications, timers, login codes and screenshots.
 - **Start:** apps by letter, recent items, search and quick settings in one place.
-- **Windows:** genie, pop and glide animations with adjustable speed.
+- **Windows:** pop and glide animations with adjustable speed.
 - **Look:** eight colour sets, your own colours, transparency and an island you put together yourself.
 - **Languages:** Vietnamese and English.
 
