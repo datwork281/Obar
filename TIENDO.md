@@ -14,17 +14,19 @@
 - 367 test qua, 15 test bị bỏ qua (`#[ignore]`, phải chạy tay).
 - `--try`, dữ liệu riêng: tắt mạng thì không có kết nối nào; bật thì có một kết nối tới GitHub. Mỗi bản đo một lần khoảng 37 giây, CPU 0,3 đến 0,7% của một nhân.
 - `--quit` trả mã 0.
+- Chế độ thật, một màn hình, dữ liệu riêng, mỗi cách một lần: `taskkill /F`, `taskkill /F /T` và `--quit`. Cả ba lần taskbar ẩn được, rồi hiện lại sau khoảng 0,1 giây; hiệu ứng thu nhỏ của Windows cũng được trả lại.
 
 **Chưa kiểm**
-- Chế độ thật (ẩn taskbar, phím Win) và `taskkill /F`: lúc làm đang có Obar 0.1.0 chạy trên máy.
+- Phím Win ở chế độ thật.
+- Khôi phục khi taskbar Windows đặt luôn hiện: máy thử đang đặt tự ẩn. Nhiều màn hình cũng chưa thử.
 - Chạy bộ cài, gỡ, cập nhật từ bản cũ.
 - Thử tay từng tính năng ở giai đoạn 1 đến 6. Mới chỉ thấy có trong code và README.
 
 ## Đối chiếu SPEC
 | Giai đoạn | Code | Thử tay |
 |---|---|---|
-| 0 Rủi ro | có | chưa |
-| 1 Thanh cơ bản | có | mới chạy `--try` |
+| 0 Rủi ro | có | khôi phục khi bị giết: đạt; thông báo và phím Win chưa |
+| 1 Thanh cơ bản | có | ẩn và khôi phục taskbar: đạt; phần còn lại chưa |
 | 2 Thay taskbar gốc | có | chưa |
 | 3 Thông báo | có | chưa |
 | 4 Start và tìm kiếm | có | chưa |
