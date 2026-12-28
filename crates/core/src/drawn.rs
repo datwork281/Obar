@@ -113,7 +113,7 @@ pub fn telegram(bgra: &[u8], w: usize, h: usize, ink: [u8; 3]) -> Option<Picture
 pub fn painted(bgra: &[u8]) -> bool {
     let mut counts = std::collections::HashMap::new();
     let mut n = 0usize;
-    for p in bgra.chunks_exact(4).step_by(7) {
+    for p in bgra.as_chunks::<4>().0.iter().step_by(7) {
         *counts.entry([p[0], p[1], p[2]]).or_insert(0usize) += 1;
         n += 1;
     }

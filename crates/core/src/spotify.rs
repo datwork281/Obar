@@ -55,15 +55,8 @@ pub fn base64(bytes: &[u8]) -> String {
     out
 }
 pub fn sign_in(accounts: &str, client: &str, redirect: &str, challenge: &str, state: &str) -> String {
-    let q = form(&[
-        ("client_id", client),
-        ("response_type", "code"),
-        ("redirect_uri", redirect),
-        ("scope", SCOPES),
-        ("code_challenge_method", "S256"),
-        ("code_challenge", challenge),
-        ("state", state),
-    ]);
+    let q =
+        form(&[("client_id", client), ("response_type", "code"), ("redirect_uri", redirect), ("scope", SCOPES), ("code_challenge_method", "S256"), ("code_challenge", challenge), ("state", state)]);
     format!("{accounts}/authorize?{q}")
 }
 /// What the browser brings back: the code, or what it says instead. `None`: that was something else, like a request for an icon.
@@ -151,7 +144,11 @@ pub fn devices(json: &str) -> Vec<Device> {
     let text = |d: &Value, k: &str| d.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let all = v.get("devices").and_then(Value::as_array).cloned().unwrap_or_default();
     // Some do not let others tell them what to play.
-    all.iter().filter(|d| !flag(d, "is_restricted")).map(|d| Device { id: text(d, "id"), name: text(d, "name"), computer: text(d, "type").eq_ignore_ascii_case("computer"), active: flag(d, "is_active") }).filter(|d| !d.id.is_empty()).collect()
+    all.iter()
+        .filter(|d| !flag(d, "is_restricted"))
+        .map(|d| Device { id: text(d, "id"), name: text(d, "name"), computer: text(d, "type").eq_ignore_ascii_case("computer"), active: flag(d, "is_active") })
+        .filter(|d| !d.id.is_empty())
+        .collect()
 }
 /// Where to play: here. Another computer or a phone would start to sing in another room.
 pub fn here<'a>(all: &'a [Device], computer: &str) -> Option<&'a Device> {

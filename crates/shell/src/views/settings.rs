@@ -146,6 +146,7 @@ struct List<'u, 'a, 'p> {
 }
 
 type Pick<'x> = (&'x str, bool, Change);
+type Draw<'x> = Box<dyn Fn(&Ui, Rect) + 'x>;
 /// A choice shown as a picture.
 struct Tile<'x> {
     label: String,
@@ -153,7 +154,7 @@ struct Tile<'x> {
     act: Act,
     /// Takes it away for good.
     gone: Option<Act>,
-    draw: Box<dyn Fn(&Ui, Rect) + 'x>,
+    draw: Draw<'x>,
 }
 fn tile<'x>(label: &str, on: bool, f: impl Fn(&mut Config) + 'static, draw: impl Fn(&Ui, Rect) + 'x) -> Tile<'x> {
     Tile { label: label.into(), on, act: Act::Set(Rc::new(f)), gone: None, draw: Box::new(draw) }
@@ -730,7 +731,16 @@ fn rows(l: &mut List, p: Page) {
                 c.general.private ^= true
             });
             l.section(tr("What goes online"));
-            l.note(tr("Song titles go to lrclib.net for lyrics, and GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub, your Spotify account. What you type to find music goes to Spotify, or to Deezer, Apple and ListenBrainz. Web searches open in your browser."));
+            l.toggle(tr("Connect to the internet"), tr("Off: Obar itself asks nothing and sends nothing. Links still open in your browser"), cfg.general.online, |c| c.general.online ^= true);
+            if cfg.general.online {
+                l.toggle(tr("Spotify lyrics"), tr("The song's title and artist are sent to lrclib.net"), cfg.may(Net::Lyrics), |c| {
+                    c.bar.lyrics_at = if c.bar.lyrics_at == LyricsAt::Off { LyricsAt::Island } else { LyricsAt::Off }
+                });
+                l.toggle(tr("Find music"), tr("What you type goes to Spotify, or to Deezer, Apple and ListenBrainz"), cfg.feeds.songs, |c| c.feeds.songs ^= true);
+                l.toggle(tr("Look for new versions"), tr("Asks GitHub a few times a day; nothing is installed by itself"), cfg.general.updates, |c| c.general.updates ^= true);
+                l.button(tr("Weather and calendars"), tr("Open-Meteo, and the calendar addresses you add. Off until you choose them"), tr("Open"), Act::Open(What::Settings(Page::Feeds)));
+                l.button("Spotify", tr("Your account, only once you connect it"), tr("Open"), Act::Open(What::Settings(Page::Music)));
+            }
             l.button(tr("Your data"), "", tr("Open folder"), Act::Url(smooth_platform::util::data_dir().to_string_lossy().into_owned()));
         }
         Page::About => {

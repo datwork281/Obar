@@ -473,5 +473,4 @@ mod tests {
         motion_with(true, &note, Some(true), |_| false);
         assert!(!note.exists());
     }
-
 }

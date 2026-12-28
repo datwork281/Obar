@@ -287,7 +287,22 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             // Given ones are twice as large as they were on the screen.
             let size = if lifted.is_some() { (w as f32 / 2.0, h as f32 / 2.0) } else { (w as f32, h as f32) };
             let d = crate::state::Drawing { note: n.clone(), hwnd: 0, size, lifted: lifted.is_some() };
-            let px = lifted.map_or_else(|| (0..w * h).flat_map(|i| if (i % w) < 70 { [0xE0u8, 0x9E, 0x33, 255] } else if i / w % 20 < 6 { [230, 230, 230, 255] } else { [43, 33, 23, 255] }).collect(), |p| p.bgra);
+            let px = lifted.map_or_else(
+                || {
+                    (0..w * h)
+                        .flat_map(|i| {
+                            if (i % w) < 70 {
+                                [0xE0u8, 0x9E, 0x33, 255]
+                            } else if i / w % 20 < 6 {
+                                [230, 230, 230, 255]
+                            } else {
+                                [43, 33, 23, 255]
+                            }
+                        })
+                        .collect()
+                },
+                |p| p.bgra,
+            );
             st.icons.borrow_mut().insert(format!("{}drawn", crate::icons::BIG), Some(Bitmap::new(w as u32, h as u32, px)));
             st.drawn.insert(n.id, d);
             st.toast = Some(Toast { note: n, until: Instant::now() + Duration::from_secs(60), to: To::Sender });
@@ -363,7 +378,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 st.aura = Some(views::stage::light(&c.0));
             }
             let song = |t: &str, a: &str, secs| smooth_core::songs::Song { title: t.into(), artist: a.into(), secs, ..Default::default() };
-            let all = [("Đêm nay ta đi", "Ban nhạc Quả Cam", 214.0), ("Đêm nay ta đi (bản mộc, thu tại phòng khách nhà ai đó vào một tối mưa rất to)", "Ban nhạc Quả Cam, Hà My, Minh Quân và những người bạn từ thành phố", 251.0), ("Đi đêm", "Hà My", 0.0)];
+            let all = [
+                ("Đêm nay ta đi", "Ban nhạc Quả Cam", 214.0),
+                ("Đêm nay ta đi (bản mộc, thu tại phòng khách nhà ai đó vào một tối mưa rất to)", "Ban nhạc Quả Cam, Hà My, Minh Quân và những người bạn từ thành phố", 251.0),
+                ("Đi đêm", "Hà My", 0.0),
+            ];
             let songs: Vec<_> = if name == "find" || name == "find-web" { all.iter().cycle().take(12).map(|s| song(s.0, s.1, s.2)).collect() } else { vec![] };
             if name != "find-new" {
                 st.drafts.insert(Field::Song, TextBox::new("đêm nay"));
@@ -638,7 +657,6 @@ fn new_version(newer: bool) -> Update {
     Update { release: Some(release), stage: Stage::Rest, looked: Some(Date::new(2026, 5, 14).at(16 * 60)) }
 }
 
-
 fn glass(p: &mut Painter, pal: Palette, r: Rect, radius: f32) {
     for i in (1..=14).rev() {
         let g = i as f32 * 1.6;
@@ -770,8 +788,7 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
 fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let mut cfg = Config::default();
     cfg.general.name = "Ada".into();
-    cfg.bar.order =
-        vec![Island::Wallpaper, Island::Github, Island::Cpu, Island::Memory, Island::Status, Island::Pill, Island::Apps, Island::Notifications, Island::Disk, Island::ShowDesktop];
+    cfg.bar.order = vec![Island::Wallpaper, Island::Github, Island::Cpu, Island::Memory, Island::Status, Island::Pill, Island::Apps, Island::Notifications, Island::Disk, Island::ShowDesktop];
     cfg.weather.town = Some(Town { name: "Kraków".into(), region: "Małopolskie, Polska".into(), lat: 50.0, lon: 20.0 });
     cfg.feeds.github = "ada".into();
     cfg.bar.hidden_apps = vec!["Hidden".into()];

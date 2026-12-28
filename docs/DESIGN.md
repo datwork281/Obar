@@ -263,6 +263,12 @@ So two things have to stay as they are, because older versions rely on them: the
 GitHub answers “not found” for a repository that is not public. In that case Smooth asks `gh`, GitHub's own command line tool, if it is installed;
 it signs in by itself, and Smooth never sees a token.
 
+## Going online
+
+`Config::may` in `core/config.rs` says whether the user has left a connection on, one entry of `Net` for each. Whoever is about to ask for something
+asks there first. Besides that `platform/web.rs`, which every connection of ours goes through, refuses all of them while *Connect to the internet* is
+off, so a place that forgot to ask does not get out either. A new connection needs an entry in `Net`, a line on the privacy page, and one in the README.
+
 ## Files
 
 In `%LOCALAPPDATA%\Smooth` (or the folder in `SMOOTH_HOME`):

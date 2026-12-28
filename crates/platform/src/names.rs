@@ -85,7 +85,7 @@ pub fn known() -> (usize, bool) {
 pub fn find(q: &Query, max: usize) -> Vec<Hit> {
     let now = crate::util::now();
     let mut v: Vec<_> = disks().iter().filter(|d| d.ready.load(SeqCst)).filter_map(|d| d.names.read().ok().map(|n| n.find(q, now, max * 5))).flatten().collect();
-    v.sort_by(|a, b| (b.rank, b.time).cmp(&(a.rank, a.time)));
+    v.sort_by_key(|f| std::cmp::Reverse((f.rank, f.time)));
     check(q, v.into_iter().map(|f| (f.path, f.rank)), now, max)
 }
 /// Leave out what is gone, and look at how fresh the rest really is.
@@ -99,7 +99,7 @@ pub(crate) fn check(q: &Query, found: impl Iterator<Item = (String, i32)>, now: 
         // One more than are shown, because the order can still change.
         .take(max * 2)
         .collect();
-    v.sort_by(|a, b| (b.0, b.1).cmp(&(a.0, a.1)));
+    v.sort_by_key(|x| std::cmp::Reverse((x.0, x.1)));
     v.into_iter().take(max).map(|x| x.2).collect()
 }
 
@@ -236,7 +236,7 @@ fn news(b: &[u8]) -> Vec<String> {
     while let (Some(next), Some(what), Some(len)) = (word(at), word(at + 4), word(at + 8)) {
         if [FILE_ACTION_ADDED.0 as usize, FILE_ACTION_RENAMED_NEW_NAME.0 as usize].contains(&what) {
             let Some(name) = b.get(at + 12..at + 12 + len) else { break };
-            let name = String::from_utf16_lossy(&name.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect::<Vec<_>>());
+            let name = String::from_utf16_lossy(&name.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect::<Vec<_>>());
             // Here already, because programs write into these all the time.
             if !smooth_core::names::noisy(&format!("X:\\{name}")) {
                 out.push(name);
@@ -281,21 +281,27 @@ mod tests {
         std::fs::write(place.join("Hồ sơ").join("đơn xin việc.txt"), "x").unwrap();
         let letter = place.to_string_lossy().chars().next().unwrap();
         let _ = std::fs::remove_file(file(letter));
-        // At the top of the disk: Wine, where this runs too, only tells about the folder itself.
-        let top = PathBuf::from(format!("{letter}:\\đơn xin nghỉ.txt"));
-        let _ = std::fs::remove_file(&top);
+        // In a folder of the user: at the top of the disk only an administrator may make files.
+        let later = place.join("đơn xin nghỉ.txt");
         on_these(true, || vec![letter]);
-        let until = |what: &dyn Fn() -> bool, secs| (0..secs * 10).any(|_| what() || { std::thread::sleep(Duration::from_millis(100)); false });
+        let until = |what: &dyn Fn() -> bool, secs| {
+            (0..secs * 10).any(|_| {
+                what() || {
+                    std::thread::sleep(Duration::from_millis(100));
+                    false
+                }
+            })
+        };
         let ask = |q: &str| find(&Query::new(q).unwrap(), 9).into_iter().map(|h| h.name).collect::<Vec<_>>();
         assert!(until(&|| known().1, 60));
         assert_eq!(ask("don xin"), ["đơn xin việc.txt"]);
         assert_eq!(ask(r"ho so\viec"), ["đơn xin việc.txt"]);
-        std::fs::write(&top, "x").unwrap();
+        std::fs::write(&later, "x").unwrap();
         assert!(until(&|| ask("don xin").len() == 2, 15), "{:?}", ask("don xin"));
         std::fs::remove_file(place.join("Hồ sơ").join("đơn xin việc.txt")).unwrap();
         assert_eq!(ask("don xin"), ["đơn xin nghỉ.txt"]);
         assert!(file(letter).exists());
-        std::fs::remove_file(top).unwrap();
+        std::fs::remove_file(later).unwrap();
         on_these(false, Vec::new);
         assert!(until(&|| !file(letter).exists(), 10) && ask("don xin").is_empty() && known() == (0, false));
         std::fs::remove_dir_all(place).unwrap();

@@ -254,6 +254,8 @@ App chỉ kết nối mạng cho những việc sau:
 | Lịch `.ics` | Yêu cầu tới địa chỉ bạn thêm | Tắt |
 | Đóng góp GitHub | Tên người dùng bạn nhập, tới GitHub | Tắt |
 
+Tắt hết bằng một công tắc: **Cài đặt → Quyền riêng tư → Kết nối mạng**. Lời bài hát, tìm nhạc và tìm bản mới cũng có công tắc riêng ở đó.
+
 Tìm kiếm web mở trong trình duyệt của bạn. Bảng tạm bỏ qua những gì trình quản lý mật khẩu đánh dấu là riêng tư, và tắt được trong **Cài đặt → Quyền riêng tư**.
 
 ## Giới hạn đã biết

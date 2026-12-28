@@ -50,9 +50,8 @@ pub fn set(watch: bool, hide: bool) {
 
 /// Programs that are known to draw their own, by the start of their file's name. Only their windows are ever hidden:
 /// with others, a small window in a corner may as well be a video somebody is watching.
-const MESSENGERS: [&str; 17] = [
-    "telegram", "ayugram", "kotatogram", "64gram", "nekogram", "materialgram", "forkgram", "unigram", "zalo", "viber", "wechat", "weixin", "line", "kakaotalk", "skype", "signal", "messenger",
-];
+const MESSENGERS: [&str; 17] =
+    ["telegram", "ayugram", "kotatogram", "64gram", "nekogram", "materialgram", "forkgram", "unigram", "zalo", "viber", "wechat", "weixin", "line", "kakaotalk", "skype", "signal", "messenger"];
 fn messenger(exe: &str) -> bool {
     let name = file_stem(exe).to_lowercase();
     MESSENGERS.iter().any(|m| if *m == "line" { name == "line" } else { name.starts_with(m) })
@@ -126,7 +125,9 @@ fn look(h: HWND) {
     let message = messenger(&exe);
     // What a program shows while somebody works with it is an answer to that: a menu, a list, a tip. Telegram also
     // tells of other chats then, and its notifications have a size that nothing else of it has.
-    if of_windows(&exe) || pid(hwnd(foreground())) == process && !(message && bounds(h).is_some_and(|(r, _, _)| smooth_core::drawn::is_telegram((r.right - r.left) as usize, (r.bottom - r.top).max(0) as usize))) {
+    if of_windows(&exe)
+        || pid(hwnd(foreground())) == process && !(message && bounds(h).is_some_and(|(r, _, _)| smooth_core::drawn::is_telegram((r.right - r.left) as usize, (r.bottom - r.top).max(0) as usize)))
+    {
         return;
     }
     let post = POST.lock().ok().and_then(|p| p.clone());

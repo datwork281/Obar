@@ -211,6 +211,8 @@ pub struct General {
     pub calendar: Calendar,
     pub week_starts_monday: bool,
     pub welcomed: bool,
+    /// Off: this program sends nothing and asks nothing, whatever else is switched on.
+    pub online: bool,
     /// Ask GitHub for new versions.
     pub updates: bool,
     /// Copies before 1.1 had no place to get new versions from, and wrote down that this is off. It is switched on once.
@@ -457,6 +459,20 @@ pub struct Feeds {
     pub clipboard: bool,
     /// The number of the app through which Spotify is spoken to. No secret.
     pub spotify: String,
+    /// Look for songs with what is typed on the stage.
+    pub songs: bool,
+}
+
+/// What this program goes online for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Net {
+    Lyrics,
+    Songs,
+    Spotify,
+    Updates,
+    Weather,
+    Calendars,
+    Github,
 }
 
 impl Default for General {
@@ -475,6 +491,7 @@ impl Default for General {
             calendar: Calendar::Gregorian,
             week_starts_monday: true,
             welcomed: false,
+            online: true,
             updates: true,
             updates_offered: true,
         }
@@ -640,7 +657,21 @@ impl Default for SearchCfg {
 }
 impl Default for Alerts {
     fn default() -> Self {
-        Self { do_not_disturb: false, quiet_hours: false, quiet_from: 23 * 60, quiet_to: 7 * 60, quiet_now: false, in_pill: true, instead: true, drawn: true, hinted: false, codes: true, seconds: 6, shots: true, muted: vec![] }
+        Self {
+            do_not_disturb: false,
+            quiet_hours: false,
+            quiet_from: 23 * 60,
+            quiet_to: 7 * 60,
+            quiet_now: false,
+            in_pill: true,
+            instead: true,
+            drawn: true,
+            hinted: false,
+            codes: true,
+            seconds: 6,
+            shots: true,
+            muted: vec![],
+        }
     }
 }
 impl Alerts {
@@ -666,7 +697,7 @@ impl Default for Games {
 }
 impl Default for Feeds {
     fn default() -> Self {
-        Self { github: String::new(), calendars: vec![], clipboard: true, spotify: String::new() }
+        Self { github: String::new(), calendars: vec![], clipboard: true, spotify: String::new(), songs: true }
     }
 }
 
@@ -704,6 +735,19 @@ impl Config {
         };
         c.repair();
         c
+    }
+    /// Has the user left this connection on?
+    pub fn may(&self, what: Net) -> bool {
+        self.general.online
+            && match what {
+                Net::Lyrics => self.bar.lyrics_at != LyricsAt::Off,
+                Net::Songs => self.feeds.songs,
+                Net::Spotify => true,
+                Net::Updates => self.general.updates,
+                Net::Weather => self.weather.town.is_some(),
+                Net::Calendars => !self.feeds.calendars.is_empty(),
+                Net::Github => !self.feeds.github.is_empty(),
+            }
     }
     /// Does anything need the notifications of other programs? If not, nobody reads them.
     pub fn reads_notifications(&self) -> bool {
@@ -785,9 +829,47 @@ impl Config {
     }
 }
 
+impl Bar {
+    /// Is the pill apart from the rest, at the top?
+    pub fn pill_top(&self) -> bool {
+        self.island_top && self.edge == Edge::Bottom
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_connection_can_be_switched_off() {
+        const ALL: [Net; 7] = [Net::Lyrics, Net::Songs, Net::Spotify, Net::Updates, Net::Weather, Net::Calendars, Net::Github];
+        let mut c = Config::default();
+        // What has to be set up first asks nobody before that.
+        assert!(!c.may(Net::Weather) && !c.may(Net::Calendars) && !c.may(Net::Github));
+        c.weather.town = Some(Town { name: "Huế".into(), region: String::new(), lat: 16.46, lon: 107.59 });
+        c.feeds.calendars = vec!["https://a.example/x.ics".into()];
+        c.feeds.github = "someone".into();
+        assert!(ALL.iter().all(|n| c.may(*n)));
+        // One at a time.
+        for (off, net) in [
+            ((|c| c.bar.lyrics_at = LyricsAt::Off) as fn(&mut Config), Net::Lyrics),
+            (|c| c.feeds.songs = false, Net::Songs),
+            (|c| c.general.updates = false, Net::Updates),
+            (|c| c.weather.town = None, Net::Weather),
+            (|c| c.feeds.calendars.clear(), Net::Calendars),
+            (|c| c.feeds.github.clear(), Net::Github),
+        ] {
+            let mut one = c.clone();
+            off(&mut one);
+            assert!(ALL.iter().all(|n| one.may(*n) == (*n != net)), "{net:?}");
+        }
+        // And all at once. It stays off in the file.
+        c.general.online = false;
+        let back = Config::parse(&toml::to_string_pretty(&c).unwrap());
+        assert!(ALL.iter().all(|n| !back.may(*n)));
+        // A file from before there was such a switch.
+        assert!(Config::parse("[general]\nupdates = true\n[feeds]\nclipboard = true\n").may(Net::Songs));
+    }
     #[test]
     fn quiet_by_the_clock() {
         let mut a = Alerts { quiet_hours: true, ..Default::default() };
@@ -952,8 +1034,8 @@ mod tests {
     }
     #[test]
     fn the_pill_of_the_user_is_remembered() {
-        let mut c = Config::default();
-        c.island = Mine { words: "Mỗi ngày một chút".into(), corner: 0.5, size: PillSize::Large, stay: true, ..Default::default() };
+        let island = Mine { words: "Mỗi ngày một chút".into(), corner: 0.5, size: PillSize::Large, stay: true, ..Default::default() };
+        let c = Config { island, ..Default::default() };
         assert_eq!(Config::parse(&toml::to_string(&c).unwrap()).island, c.island);
         let odd = Config::parse(&format!("[island]\ncorner = 7.0\nwords = \"{}\"", "x".repeat(99))).island;
         assert_eq!((odd.corner, odd.words.len()), (1.0, Mine::WORDS_MAX));
@@ -968,12 +1050,5 @@ mod tests {
         let c = Config::parse("[look]\nclear_offered = true\ntint = 9.0\naccent = \"red\"\n[alerts]\nseconds = 0\n");
         assert_eq!((c.look.tint, c.look.accent.as_str(), c.alerts.seconds), (0.95, "", 2));
         assert_eq!(Config::parse("[look]\naccent = \"windows\"\n").look.accent, "windows");
-    }
-}
-
-impl Bar {
-    /// Is the pill apart from the rest, at the top?
-    pub fn pill_top(&self) -> bool {
-        self.island_top && self.edge == Edge::Bottom
     }
 }

@@ -309,7 +309,15 @@ mod tests {
             <desktop:Extension Category="windows.toastNotificationActivation"><desktop:ToastNotificationActivation ToastActivatorCLSID="0F82E845-CB89-4039-BDBF-67CA33254C76"/></desktop:Extension>
             </Extensions></Application></Applications></Package>"#;
         assert_eq!(activator(m, "App").as_deref(), Some("0F82E845-CB89-4039-BDBF-67CA33254C76"));
-        for (m, a) in [(m, "Other"), (m, "x"), ("", "App"), ("<Application", "App"), ("ToastActivatorCLSID", ""), ("<Application Id=\"a\">ToastActivatorCLSID", "a"), ("<Application Id=\"a\">\u{1F600}ToastActivatorCLSID=\"x\">", "a")] {
+        for (m, a) in [
+            (m, "Other"),
+            (m, "x"),
+            ("", "App"),
+            ("<Application", "App"),
+            ("ToastActivatorCLSID", ""),
+            ("<Application Id=\"a\">ToastActivatorCLSID", "a"),
+            ("<Application Id=\"a\">\u{1F600}ToastActivatorCLSID=\"x\">", "a"),
+        ] {
             assert_eq!(activator(m, a), None);
         }
     }

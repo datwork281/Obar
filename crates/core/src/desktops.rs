@@ -21,7 +21,7 @@ fn name(id: &[u8]) -> String {
 }
 /// `ids` are all of them, 16 bytes each, and `now` is one of them. `called` looks up a name.
 pub fn read(ids: &[u8], now: &[u8], called: impl Fn(&str) -> Option<String>) -> Desktops {
-    let all: Vec<&[u8]> = ids.chunks_exact(16).collect();
+    let all: Vec<&[u8]> = ids.as_chunks::<16>().0.iter().map(|i| &i[..]).collect();
     if all.is_empty() {
         // There never was more than one.
         return Desktops { names: vec![String::new()], at: 0 };

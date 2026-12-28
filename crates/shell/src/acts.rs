@@ -6,6 +6,7 @@ use crate::state::*;
 use crate::surface::{Poke, STEP};
 use crate::views::topic;
 use crate::win;
+use smooth_core::config::Net;
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::removal::Remove;
@@ -512,6 +513,7 @@ impl App {
                 self.find_song();
             }
             Act::PlaySong(i) => self.play_song(i),
+            Act::SpotifyConnect if !self.st.cfg.may(Net::Spotify) => self.say(tr("Obar is set to stay offline"), tr("Switch it on in Settings, Privacy")),
             Act::SpotifyConnect => {
                 let typed = self.st.draft(Field::Spotify).to_string();
                 let Some(id) = smooth_core::spotify::client(&typed) else {

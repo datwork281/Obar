@@ -42,7 +42,8 @@ pub fn read(json: &str) -> Option<Vec<Song>> {
         };
         list.iter().map(of).collect()
     } else {
-        let of = |s: &Value| Song { title: text(s, "trackName"), artist: text(s, "artistName"), cover: safe(text(s, "artworkUrl100")), secs: number(s, "trackTimeMillis") / 1000.0, ..Default::default() };
+        let of =
+            |s: &Value| Song { title: text(s, "trackName"), artist: text(s, "artistName"), cover: safe(text(s, "artworkUrl100")), secs: number(s, "trackTimeMillis") / 1000.0, ..Default::default() };
         v.get("results")?.as_array()?.iter().map(of).collect()
     };
     // The same song stands on its album, on a single and on ten collections.
@@ -108,7 +109,7 @@ pub fn button<'a>(names: impl Iterator<Item = &'a str>, s: &Song) -> Option<usiz
             return Some(i);
         }
         // An album can be called like the song, but then nobody is named.
-        only_title = only_title.or(Some(i).filter(|_| rest == title));
+        only_title = only_title.or((rest == title).then_some(i));
     }
     only_title
 }

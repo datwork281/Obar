@@ -1,7 +1,8 @@
 //! Fetching documents, and new versions of the program.
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use windows::core::*;
-use windows::Win32::Foundation::E_INVALIDARG;
+use windows::Win32::Foundation::{E_ACCESSDENIED, E_INVALIDARG};
 use windows::Win32::Networking::WinHttp::*;
 
 struct Handle(*mut c_void);
@@ -23,6 +24,20 @@ impl Drop for Handle {
 }
 
 const LIMIT: usize = 8 << 20;
+
+/// The user wants this program to stay offline.
+static OFFLINE: AtomicBool = AtomicBool::new(false);
+
+/// Every connection goes through this file, so none gets past this.
+pub fn allow(on: bool) {
+    OFFLINE.store(!on, Relaxed);
+}
+fn allowed(offline: bool) -> Result<()> {
+    if offline {
+        return Err(Error::new(E_ACCESSDENIED, smooth_core::i18n::tr("Obar is set to stay offline")));
+    }
+    Ok(())
+}
 
 pub fn get(url: &str) -> Result<String> {
     fetch(url, LIMIT, |_| {}).map(|b| String::from_utf8_lossy(&b).into_owned())
@@ -55,6 +70,7 @@ fn session() -> Result<*mut c_void> {
 }
 /// The same, with whatever number and words the server answers.
 pub fn call(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&[u8]>) -> Result<(u32, String)> {
+    allowed(OFFLINE.load(Relaxed))?;
     unsafe {
         let wide: Vec<u16> = url.encode_utf16().collect();
         let mut u = URL_COMPONENTS { dwStructSize: size_of::<URL_COMPONENTS>() as u32, dwHostNameLength: u32::MAX, dwUrlPathLength: u32::MAX, ..Default::default() };
@@ -110,6 +126,7 @@ fn status(code: u32) -> HRESULT {
 
 /// Not more than about `limit` bytes. `so_far` hears how many there are.
 pub fn fetch(url: &str, limit: usize, mut so_far: impl FnMut(usize)) -> Result<Vec<u8>> {
+    allowed(OFFLINE.load(Relaxed))?;
     unsafe {
         let wide: Vec<u16> = url.encode_utf16().collect();
         // A length of 0 tells WinHTTP to look for a terminating NUL, which wide does not have.
@@ -187,6 +204,14 @@ mod tests {
     fn paths_stay_and_fragments_go() {
         assert_eq!(path("/a/b?x=1#frag"), "/a/b?x=1");
         assert_eq!(path(":443/cal.ics#top"), "/cal.ics");
+    }
+    /// The switch itself is not touched here: other tests go through it at the same time.
+    #[test]
+    fn staying_offline_is_not_a_missing_page() {
+        assert!(allowed(false).is_ok());
+        let e = allowed(true).unwrap_err();
+        // A missing page would be looked for once more, with another program.
+        assert!(e.code() == E_ACCESSDENIED && !missing(&e));
     }
     #[test]
     fn only_https_is_fetched() {

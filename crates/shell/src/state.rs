@@ -599,7 +599,7 @@ pub struct State {
     /// The small picture a window has put on its icon.
     pub overlays: HashMap<isize, Rc<Bitmap>>,
     /// The buttons an app has put under the picture of a window.
-    pub buttons: HashMap<isize, Vec<(os::marks::Button, Option<Rc<Bitmap>>)>>,
+    pub buttons: HashMap<isize, Vec<PictureButton>>,
     /// The virtual desktops.
     pub desktops: smooth_core::desktops::Desktops,
     /// The numbers of store apps, by app.
@@ -1226,6 +1226,19 @@ impl State {
     }
 }
 
+/// A button under the picture of a window, with its own picture.
+pub type PictureButton = (os::marks::Button, Option<Rc<Bitmap>>);
+
+/// Stands for the whole pile where a thing to drag is told by its number; counting down from here, for one file of it.
+pub const PILE: u64 = u64::MAX;
+/// More than anyone wants to drag at once.
+pub const PILE_MOST: usize = 100;
+
+/// What tells one song from another.
+pub fn song(t: &smooth_platform::media::Track) -> String {
+    format!("{}\n{}", t.title, t.artist)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1291,14 +1304,4 @@ mod tests {
         st.events.clear();
         assert!(st.pill_event().is_none());
     }
-}
-
-/// Stands for the whole pile where a thing to drag is told by its number; counting down from here, for one file of it.
-pub const PILE: u64 = u64::MAX;
-/// More than anyone wants to drag at once.
-pub const PILE_MOST: usize = 100;
-
-/// What tells one song from another.
-pub fn song(t: &smooth_platform::media::Track) -> String {
-    format!("{}\n{}", t.title, t.artist)
 }

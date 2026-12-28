@@ -65,9 +65,11 @@ struct Verse {
     rows: Vec<String>,
     at: Rect,
 }
+/// What they were laid out for, the width and the height, and the lines.
+type Laid = (String, f32, f32, Rc<Vec<Verse>>);
 thread_local! {
     /// Breaking lines takes measuring, and the stage is painted many times a second.
-    static SET: RefCell<Option<(String, f32, f32, Rc<Vec<Verse>>)>> = const { RefCell::new(None) };
+    static SET: RefCell<Option<Laid>> = const { RefCell::new(None) };
 }
 fn verses(sh: &Shared, st: &State, w: f32, h: f32) -> Rc<Vec<Verse>> {
     let key = format!("{}:{}", list(st), st.cfg.look.font);

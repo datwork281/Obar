@@ -33,8 +33,36 @@ impl Sorted {
 /// The words that tell what is no program of its own. In lower case, and longer ones before those they begin with.
 const REMOVES: &[&str] = &["uninstaller", "uninstall", "deinstall", "gỡ cài đặt", "remove"];
 const TELLS: &[&str] = &[
-    "release notes", "what's new", "read me", "readme", "user guide", "user manual", "users manual", "quick start guide", "getting started", "documentation", "manuals", "manual", "module docs", "help file", "help",
-    "faqs", "faq", "license agreement", "license", "changelog", "on the web", "web site", "website", "homepage", "home page", "support center", "online support", "trợ giúp", "hướng dẫn", "trang chủ",
+    "release notes",
+    "what's new",
+    "read me",
+    "readme",
+    "user guide",
+    "user manual",
+    "users manual",
+    "quick start guide",
+    "getting started",
+    "documentation",
+    "manuals",
+    "manual",
+    "module docs",
+    "help file",
+    "help",
+    "faqs",
+    "faq",
+    "license agreement",
+    "license",
+    "changelog",
+    "on the web",
+    "web site",
+    "website",
+    "homepage",
+    "home page",
+    "support center",
+    "online support",
+    "trợ giúp",
+    "hướng dẫn",
+    "trang chủ",
 ];
 
 fn flat(s: &str) -> String {
@@ -145,7 +173,13 @@ mod tests {
     #[test]
     fn nothing_gets_lost() {
         // Programs whose very purpose sounds like an extra, and leftovers of something that is gone.
-        let all = [e("Revo Uninstaller", "Revo Uninstaller", r"C:\Revo\r.exe"), e("Uninstall Revo Uninstaller", "Revo Uninstaller", r"C:\Revo\u.exe"), e("Get Help", "", ""), e("Uninstall Gone", "", ""), e("HelpNDoc", "", "")];
+        let all = [
+            e("Revo Uninstaller", "Revo Uninstaller", r"C:\Revo\r.exe"),
+            e("Uninstall Revo Uninstaller", "Revo Uninstaller", r"C:\Revo\u.exe"),
+            e("Get Help", "", ""),
+            e("Uninstall Gone", "", ""),
+            e("HelpNDoc", "", ""),
+        ];
         let s = sort(&all, |_| false);
         let shown = names(&all, &s);
         assert!(shown.contains(&"Get Help".into()) && shown.contains(&"Uninstall Gone".into()) && shown.contains(&"HelpNDoc".into()), "{shown:?}");

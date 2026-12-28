@@ -101,7 +101,7 @@ fn list(b: &[u8]) -> Option<Vec<(String, bool)>> {
         let (kind, at) = (word(20 + i * 8)?, word(24 + i * 8)? as usize);
         let from = at.checked_add(4)?;
         let text = b.get(from..from.checked_add((word(at)? as usize).checked_mul(2)?)?)?;
-        v.push((String::from_utf16_lossy(&text.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect::<Vec<_>>()), kind & FOLDER != 0));
+        v.push((String::from_utf16_lossy(&text.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect::<Vec<_>>()), kind & FOLDER != 0));
     }
     Some(v)
 }

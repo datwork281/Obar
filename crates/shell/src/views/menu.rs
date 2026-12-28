@@ -170,11 +170,15 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             let key = crate::views::start::suite_key(name);
             vec![
                 i(g::FOLDER, tr("Open"), Act::Open(What::Menu(Menu::SuitePop(name.clone())))),
-                i(g::APPS, tr("Show each app in the list"), Act::Set(std::rc::Rc::new(move |c| {
-                    if !c.search.apart.contains(&key) {
-                        c.search.apart.push(key.clone());
-                    }
-                }))),
+                i(
+                    g::APPS,
+                    tr("Show each app in the list"),
+                    Act::Set(std::rc::Rc::new(move |c| {
+                        if !c.search.apart.contains(&key) {
+                            c.search.apart.push(key.clone());
+                        }
+                    })),
+                ),
             ]
         }
         Menu::FolderPop(_) | Menu::SuitePop(_) => vec![],

@@ -167,7 +167,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
         s.alt = Act::Open(What::Menu(Menu::Bar));
         s.detail = detail(st, i);
         s.take = match i {
-            Island::Files => Some(PILE).filter(|_| !st.pile.is_empty()),
+            Island::Files => (!st.pile.is_empty()).then_some(PILE),
             _ => st.shot.map(|s| s.id).filter(|_| i == Island::Pill && st.pill() == Pill::Shot),
         };
         // Without words on it, it says them when pointed at.

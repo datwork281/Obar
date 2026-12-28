@@ -592,4 +592,3 @@ pub fn open_backup(link: &Link) {
         link.send(Msg::Backup(text.and_then(|t| smooth_core::backup::Backup::read(&t)).map(Box::new)));
     });
 }
-

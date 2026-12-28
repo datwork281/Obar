@@ -1,3 +1,8 @@
+## 0.3.0
+- Một công tắc tắt hết kết nối mạng của Obar: Cài đặt, Quyền riêng tư, "Kết nối mạng". Khi tắt, Obar không hỏi và không gửi gì. Liên kết vẫn mở trong trình duyệt.
+- Cũng ở trang đó có danh sách những gì cần mạng và gửi tới đâu, kèm công tắc cho lời bài hát, tìm nhạc và tìm bản mới.
+- Sửa: trên một số bản Windows 11, Obar tự mở lại sau khi bạn đã thoát.
+
 ## 0.2.0
 - Tìm tệp trên mọi ổ đĩa, không chỉ nơi Windows lập chỉ mục. Lần đầu Obar đọc các ổ ngầm trong nền. Tắt được trong Cài đặt, Tìm kiếm.
 - Có Everything đang chạy thì Obar hỏi luôn Everything.

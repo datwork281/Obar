@@ -46,6 +46,6 @@ Xong giai đoạn nào thì dùng được giai đoạn đó.
 ## Tiêu chí xong mỗi giai đoạn
 `cargo test`, `cargo clippy` sạch; thử tay trên Windows 11 thật theo danh sách; commit; ghi changelog.
 
-## Chưa quyết (điền trước khi bắt đầu)
-- Giấy phép: ______ (GPL-3.0 / đóng nguồn)
-- Giai đoạn 6 có nằm trong bản đầu không: ______
+## Đã quyết
+- Giấy phép: GPL-3.0. Đi tiếp từ Obar 0.2.0, không viết lại từ đầu, nên giữ cấu trúc crate của Smooth.
+- Giai đoạn 6 có nằm trong bản đầu không: có, 0.2.0 đã có sẵn.

@@ -109,7 +109,8 @@ pub fn encode(s: &str) -> String {
 }
 
 /// The names between per cent signs that people know.
-pub const VARIABLES: &[&str] = &["APPDATA", "LOCALAPPDATA", "TEMP", "USERPROFILE", "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "WINDIR", "SYSTEMROOT", "SYSTEMDRIVE", "PUBLIC", "ONEDRIVE", "TMP"];
+pub const VARIABLES: &[&str] =
+    &["APPDATA", "LOCALAPPDATA", "TEMP", "USERPROFILE", "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "WINDIR", "SYSTEMROOT", "SYSTEMDRIVE", "PUBLIC", "ONEDRIVE", "TMP"];
 
 /// The keys behind a word, in no order. Typing Vietnamese by Telex turns `appdata` into `appdât`.
 fn keys(s: &str) -> Vec<char> {
@@ -185,10 +186,79 @@ pub fn folder(q: &str) -> Option<(&'static str, &'static str, i32)> {
 /// `help`, `find` or `sort`, and who types those means something else.
 pub fn is_tool(name: &str) -> bool {
     const TOOLS: &[&str] = &[
-        "cmd", "powershell", "pwsh", "regedit", "regedt32", "taskmgr", "msconfig", "msinfo32", "dxdiag", "winver", "notepad", "calc", "mspaint", "explorer", "control", "mstsc", "charmap", "magnify", "osk", "narrator",
-        "cleanmgr", "dfrgui", "resmon", "perfmon", "eventvwr", "gpedit", "secpol", "lusrmgr", "devmgmt", "diskmgmt", "compmgmt", "services", "taskschd", "certmgr", "fsmgmt", "wf", "appwiz", "ncpa", "sysdm", "firewall",
-        "inetcpl", "main", "mmsys", "powercfg", "timedate", "desk", "intl", "optionalfeatures", "sndvol", "snippingtool", "write", "wt", "mrt", "sigverif", "verifier", "psr", "netplwiz", "systempropertiesadvanced",
-        "rstrui", "recdisc", "sdclt", "msra", "colorcpl", "dccw", "cttune", "fxscover", "isoburn", "mdsched", "odbcad32", "printmanagement", "shrpubw", "slui", "wscui",
+        "cmd",
+        "powershell",
+        "pwsh",
+        "regedit",
+        "regedt32",
+        "taskmgr",
+        "msconfig",
+        "msinfo32",
+        "dxdiag",
+        "winver",
+        "notepad",
+        "calc",
+        "mspaint",
+        "explorer",
+        "control",
+        "mstsc",
+        "charmap",
+        "magnify",
+        "osk",
+        "narrator",
+        "cleanmgr",
+        "dfrgui",
+        "resmon",
+        "perfmon",
+        "eventvwr",
+        "gpedit",
+        "secpol",
+        "lusrmgr",
+        "devmgmt",
+        "diskmgmt",
+        "compmgmt",
+        "services",
+        "taskschd",
+        "certmgr",
+        "fsmgmt",
+        "wf",
+        "appwiz",
+        "ncpa",
+        "sysdm",
+        "firewall",
+        "inetcpl",
+        "main",
+        "mmsys",
+        "powercfg",
+        "timedate",
+        "desk",
+        "intl",
+        "optionalfeatures",
+        "sndvol",
+        "snippingtool",
+        "write",
+        "wt",
+        "mrt",
+        "sigverif",
+        "verifier",
+        "psr",
+        "netplwiz",
+        "systempropertiesadvanced",
+        "rstrui",
+        "recdisc",
+        "sdclt",
+        "msra",
+        "colorcpl",
+        "dccw",
+        "cttune",
+        "fxscover",
+        "isoburn",
+        "mdsched",
+        "odbcad32",
+        "printmanagement",
+        "shrpubw",
+        "slui",
+        "wscui",
     ];
     let low = name.to_ascii_lowercase();
     [".exe", ".msc", ".cpl"].iter().any(|e| low.ends_with(e)) || TOOLS.contains(&low.as_str()) && low != "main" && low != "desk" && low != "write"
@@ -199,8 +269,32 @@ pub fn asks(q: &str) -> bool {
     let q: String = q.trim().chars().map(fold).collect();
     let words = q.split_whitespace().count();
     const FIRST: &[&str] = &[
-        "how", "what", "whats", "what's", "why", "when", "where", "who", "which", "can", "does", "is", "are", "should", "cach", "lam sao", "lam the nao", "tai sao", "vi sao", "khi nao", "bao gio", "o dau", "ai la", "co nen",
-        "huong dan", "gia",
+        "how",
+        "what",
+        "whats",
+        "what's",
+        "why",
+        "when",
+        "where",
+        "who",
+        "which",
+        "can",
+        "does",
+        "is",
+        "are",
+        "should",
+        "cach",
+        "lam sao",
+        "lam the nao",
+        "tai sao",
+        "vi sao",
+        "khi nao",
+        "bao gio",
+        "o dau",
+        "ai la",
+        "co nen",
+        "huong dan",
+        "gia",
     ];
     const LAST: &[&str] = &["la gi", "la ai", "o dau", "bao nhieu", "khong", "the nao", "khi nao", "nhu nao"];
     let q = q.trim_end_matches(['?', '.', '!', ' ']).to_string() + if q.trim_end().ends_with('?') { "?" } else { "" };
@@ -248,7 +342,10 @@ pub fn as_url(q: &str) -> Option<String> {
     let host = q.split(['/', '?', '#']).next()?;
     let (host, port) = host.split_once(':').unwrap_or((host, "443"));
     let tld = host.rsplit('.').next()?.to_ascii_lowercase();
-    let known = ["com", "org", "net", "io", "dev", "pl", "eu", "de", "uk", "app", "ai", "gg", "tv", "me", "co", "gov", "edu", "xyz", "rs", "vn", "info", "us", "ca", "fr", "it", "es", "nl", "jp", "kr", "cn", "tw", "sg", "th", "au", "in", "ru", "ch", "se", "no", "fi", "cz", "online", "site", "store", "shop", "tech", "cloud", "link", "fm", "to", "ly", "blog", "news"];
+    let known = [
+        "com", "org", "net", "io", "dev", "pl", "eu", "de", "uk", "app", "ai", "gg", "tv", "me", "co", "gov", "edu", "xyz", "rs", "vn", "info", "us", "ca", "fr", "it", "es", "nl", "jp", "kr", "cn",
+        "tw", "sg", "th", "au", "in", "ru", "ch", "se", "no", "fi", "cz", "online", "site", "store", "shop", "tech", "cloud", "link", "fm", "to", "ly", "blog", "news",
+    ];
     (host.contains('.') && !host.starts_with('.') && !host.contains('@') && port.parse::<u16>().is_ok() && known.contains(&tld.as_str())).then(|| format!("https://{q}"))
 }
 
@@ -311,7 +408,16 @@ mod tests {
     #[test]
     fn folders_have_names() {
         let at = |q| folder(q).map(|f| f.0);
-        for (q, to) in [("appdata", "shell:AppData"), ("appdât", "shell:AppData"), ("tai xuong", "shell:Downloads"), ("Tải xuống", "shell:Downloads"), ("downl", "shell:Downloads"), ("thùng rác", "shell:RecycleBinFolder"), ("temp", "%TEMP%"), ("this pc", "shell:MyComputerFolder")] {
+        for (q, to) in [
+            ("appdata", "shell:AppData"),
+            ("appdât", "shell:AppData"),
+            ("tai xuong", "shell:Downloads"),
+            ("Tải xuống", "shell:Downloads"),
+            ("downl", "shell:Downloads"),
+            ("thùng rác", "shell:RecycleBinFolder"),
+            ("temp", "%TEMP%"),
+            ("this pc", "shell:MyComputerFolder"),
+        ] {
             assert_eq!(at(q), Some(to), "{q}");
         }
         for q in ["ap", "notepad", "spotify", "folder", "x86"] {

@@ -1102,7 +1102,7 @@ impl Overlay {
         }
         if self.side == Side::Gone {
             self.wake();
-            self.hide_at = Some(Instant::now() + time).filter(|_| !self.has_line);
+            self.hide_at = (!self.has_line).then(|| Instant::now() + time);
         }
         let _ = self.touch.at(x * self.scale, if st.cfg.bar.edge == Edge::Bottom { self.m.h as f32 } else { 0.0 }, time);
     }

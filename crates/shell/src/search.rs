@@ -136,7 +136,8 @@ pub fn add_files(results: &mut Vec<Hit>, selected: &mut usize, q: &str, found: &
         last = h.score;
         h
     };
-    let new = found.iter().map(|f| file_hit(q, f)).map(in_order).filter(|n| !results.iter().any(|h| matches!((&h.act, &n.act), (Act::Url(a), Act::Url(b)) if a.eq_ignore_ascii_case(b)))).collect::<Vec<_>>();
+    let new =
+        found.iter().map(|f| file_hit(q, f)).map(in_order).filter(|n| !results.iter().any(|h| matches!((&h.act, &n.act), (Act::Url(a), Act::Url(b)) if a.eq_ignore_ascii_case(b)))).collect::<Vec<_>>();
     results.extend(new);
     sort(results);
     *selected = chosen.and_then(|c| results.iter().position(|h| h.title == c.0 && h.sub == c.1)).unwrap_or(0);
@@ -458,7 +459,15 @@ mod tests {
             let v = results(&st, q);
             verb(&st, &v[0])
         };
-        for (q, v) in [("appdata", "Open the folder"), ("tải xuống", "Open the folder"), ("notep", "Open the app"), ("rust-lang.org", "Open the website"), ("cách nấu phở", "Search with Google"), ("rust list comprehension", "Search with Google"), ("2+2", "Copy the result")] {
+        for (q, v) in [
+            ("appdata", "Open the folder"),
+            ("tải xuống", "Open the folder"),
+            ("notep", "Open the app"),
+            ("rust-lang.org", "Open the website"),
+            ("cách nấu phở", "Search with Google"),
+            ("rust list comprehension", "Search with Google"),
+            ("2+2", "Copy the result"),
+        ] {
             assert_eq!(first(q), v, "{q}");
         }
         // Parts stay together, and the web is always there.

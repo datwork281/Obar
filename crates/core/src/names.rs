@@ -377,7 +377,7 @@ impl Names {
         let (table, text) = rest.split_at(count * EACH);
         let mut n = Names { text: text.to_vec(), items: Vec::with_capacity(count), ..Default::default() };
         let mut hashes = vec![0u64; count];
-        for (i, r) in table.chunks_exact(EACH).enumerate() {
+        for (i, r) in table.as_chunks::<EACH>().0.iter().enumerate() {
             let it = Item { parent: word(r, 0)?, at: word(r, 4)?, time: word(r, 8)?, len: u16::from_le_bytes([r[12], r[13]]), kind: r[14] };
             let above = it.parent as usize;
             let whole = it.at as usize + it.len as usize <= text.len();

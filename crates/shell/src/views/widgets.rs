@@ -602,8 +602,8 @@ pub fn body(ui: &mut Ui, w: &What) {
                 let key = format!("{}{pic}", crate::icons::BIG);
                 match st.icon(&key) {
                     // Cut to fill the place, but not when it is the words.
-                        Some(b) if st.drawn.contains_key(&n.id) => ui.p.image_fit(&b, pr, 1.0),
-                        Some(b) => ui.p.image(&b, pr, 10.0, 1.0),
+                    Some(b) if st.drawn.contains_key(&n.id) => ui.p.image_fit(&b, pr, 1.0),
+                    Some(b) => ui.p.image(&b, pr, 10.0, 1.0),
                     None => ui.p.fill(pr, 10.0, c.track),
                 }
             }

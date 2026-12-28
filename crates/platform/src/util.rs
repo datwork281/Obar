@@ -40,8 +40,22 @@ pub fn data_dir() -> PathBuf {
     if let Some(p) = std::env::var_os("SMOOTH_HOME") {
         return p.into();
     }
+    // The tests make and delete files in here. Whoever runs them may be using the program at the same time.
+    if cfg!(test) {
+        return std::env::temp_dir().join(format!("obar-test-{}", std::process::id()));
+    }
     let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
     base.join(smooth_core::APP)
+}
+
+/// End this program at once, with that number. For when everything is written and given back: on the usual way out Windows
+/// takes the graphics libraries down one by one, and some versions of it fall over there. The guard would take that for a
+/// crash and start the program again, although the user has quit it.
+pub fn end(code: u32) -> ! {
+    unsafe {
+        let _ = windows::Win32::System::Threading::TerminateProcess(windows::Win32::System::Threading::GetCurrentProcess(), code);
+    }
+    std::process::exit(code as i32)
 }
 
 pub fn now() -> i64 {

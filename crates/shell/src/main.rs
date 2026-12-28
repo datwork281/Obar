@@ -66,8 +66,9 @@ fn main() {
         "--render" => {
             if let Err(e) = render::run(&args[1..]) {
                 eprintln!("{e}");
-                std::process::exit(1);
+                util::end(1);
             }
+            util::end(0);
         }
         "--guard" => guard::detach(arg(1).parse().unwrap_or(0)),
         "--watch" => guard::watch(arg(1).parse().unwrap_or(0)),
@@ -126,15 +127,15 @@ fn run(trial: bool, sign_in: bool) {
         before(p);
     }));
     match std::panic::catch_unwind(|| app::start(how)) {
-        Ok(Ok(())) => {}
+        Ok(Ok(())) => util::end(0),
         Ok(Err(e)) => {
             taskbar::give_back(PATIENCE);
             install::failed(&e);
-            std::process::exit(1);
+            util::end(1);
         }
         Err(_) => {
             taskbar::give_back(PATIENCE);
-            std::process::exit(guard::PANIC as i32);
+            util::end(guard::PANIC);
         }
     }
 }

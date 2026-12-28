@@ -4,8 +4,8 @@ use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
 use smooth_compose::Align;
-use smooth_core::families::{self, Entry, Row};
 use smooth_core::config::StartIconSize;
+use smooth_core::families::{self, Entry, Row};
 use smooth_core::i18n::tr;
 use smooth_core::{rect, Rect};
 

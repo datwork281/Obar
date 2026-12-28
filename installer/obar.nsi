@@ -1,13 +1,14 @@
 ; Builds the setup program:  makensis installer/obar.nsi
 ; It needs target/release/obar.exe, or -DEXE=path. No administrator rights: everything belongs to the user.
 Unicode true
-; Setup is a 64-bit program, as is what it installs.
-Target amd64-unicode
+; Setup itself is a 32-bit program: NSIS for Windows comes without the 64-bit kind. What it installs is 64-bit, and
+; nothing it writes to is kept apart for 32-bit programs.
+Target x86-unicode
 SetCompressor /SOLID lzma
 !include "MUI2.nsh"
 !include "WinVer.nsh"
 !ifndef VERSION
-  !define VERSION "0.2.0"
+  !define VERSION "0.3.0"
 !endif
 !ifndef EXE
   !define EXE "..\target\release\obar.exe"

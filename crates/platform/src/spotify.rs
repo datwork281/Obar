@@ -35,7 +35,12 @@ fn seal(b: &[u8], lock: bool) -> Option<Vec<u8>> {
     unsafe {
         let input = CRYPT_INTEGER_BLOB { cbData: b.len() as u32, pbData: b.as_ptr() as *mut u8 };
         let mut out = CRYPT_INTEGER_BLOB::default();
-        if lock { CryptProtectData(&input, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out) } else { CryptUnprotectData(&input, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out) }.ok()?;
+        if lock {
+            CryptProtectData(&input, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out)
+        } else {
+            CryptUnprotectData(&input, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out)
+        }
+        .ok()?;
         let bytes = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
         let _ = LocalFree(Some(HLOCAL(out.pbData as _)));
         Some(bytes)
@@ -277,7 +282,9 @@ mod tests {
                     "GET /v1/me" => (200, r#"{"display_name":"Đạt","id":"d"}"#),
                     "GET /v1/me/player/devices" if there => (200, r#"{"devices":[{"id":"dev","name":"x","type":"Computer","is_active":false,"is_restricted":false}]}"#),
                     "GET /v1/me/player/devices" => (200, r#"{"devices":[]}"#),
-                    p if p.starts_with("GET /v1/search?") => (200, r#"{"tracks":{"items":[{"name":"Hello","duration_ms":1000,"uri":"spotify:track:abc","artists":[{"name":"Adele"}],"album":{"uri":"spotify:album:xyz","images":[]}}]}}"#),
+                    p if p.starts_with("GET /v1/search?") => {
+                        (200, r#"{"tracks":{"items":[{"name":"Hello","duration_ms":1000,"uri":"spotify:track:abc","artists":[{"name":"Adele"}],"album":{"uri":"spotify:album:xyz","images":[]}}]}}"#)
+                    }
                     "PUT /v1/me/player/play?device_id=dev" if body.contains("context_uri") => (400, "{}"),
                     "PUT /v1/me/player/play?device_id=dev" => (204, ""),
                     _ => (404, "{}"),

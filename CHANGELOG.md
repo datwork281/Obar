@@ -3,6 +3,11 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Obar: what they will notice, in plain words.
 
+## 0.3.0
+- One switch keeps Obar offline: Settings, Privacy, "Connect to the internet". While it is off, Obar asks nothing and sends nothing. Links still open in your browser.
+- The same page lists what goes online and where to, with a switch for lyrics, finding music and new versions.
+- Fixed: on some versions of Windows 11, Obar came back by itself after you quit it.
+
 ## 0.2.0
 - Files are found on all disks, not only where Windows keeps an index. The first time Obar reads the disks in the background. It can be switched off in Settings, Search.
 - With Everything running, Obar asks Everything.

@@ -11,7 +11,7 @@ use crate::win::{self, Call, Ev};
 use smooth_compose::{Bitmap, Gfx};
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Config, DiskShows, Edge, Glass, Hide, Island, MotionSpeed, MotionStyle, Theme};
-use smooth_core::config::{LyricsAt, WindowMotion};
+use smooth_core::config::{LyricsAt, Net, WindowMotion};
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::jump::Progress;
@@ -311,6 +311,8 @@ impl App {
     pub fn new(run: Run) -> Result<App> {
         let _ = std::fs::create_dir_all(util::data_dir());
         let cfg = Config::load(&file("config.toml"));
+        // Before anything can ask for something.
+        smooth_platform::web::allow(cfg.general.online);
         let look = util::system_look();
         win::register()?;
         let (host, shell_hook) = win::host()?;
@@ -468,7 +470,7 @@ impl App {
     }
     /// Ask for the words of a new song in Spotify.
     fn lyrics_for_track(&mut self) {
-        if self.st.cfg.bar.lyrics_at == LyricsAt::Off {
+        if !self.st.cfg.may(Net::Lyrics) {
             return;
         }
         let Some(t) = self.st.track.as_ref().filter(|t| t.app.to_lowercase().contains("spotify") && !t.title.is_empty()) else { return };
@@ -715,8 +717,7 @@ impl App {
                 if self.st.timer.as_ref().is_some_and(|t| t.paused.is_none() && t.left().is_zero()) {
                     self.timer_done();
                 }
-                self.dirty |=
-                    topic::TIMER | if self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Home | What::Stage)) { topic::MEDIA } else { 0 };
+                self.dirty |= topic::TIMER | if self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Home | What::Stage)) { topic::MEDIA } else { 0 };
             }
             Tick::Stats => {
                 let widget = match self.shown.panel.as_ref().map(|p| &p.what) {
@@ -871,7 +872,7 @@ impl App {
             }
             Tick::Songs => {
                 let q = self.st.draft(Field::Song).trim().to_string();
-                if let Some(f) = self.st.find.as_mut().filter(|_| q.chars().count() >= 2) {
+                if let Some(f) = self.st.find.as_mut().filter(|_| q.chars().count() >= 2 && self.st.cfg.may(Net::Songs)) {
                     f.looking = true;
                     jobs::songs(&self.link, q, self.st.spotify.name.is_some());
                     self.dirty |= topic::SEARCH;
@@ -879,7 +880,7 @@ impl App {
             }
             Tick::Towns => {
                 let q = self.st.draft(Field::Town).trim().to_string();
-                if q.chars().count() >= 2 {
+                if q.chars().count() >= 2 && self.st.cfg.general.online {
                     jobs::towns(&self.link, &q);
                 }
             }
@@ -893,7 +894,7 @@ impl App {
                 self.after(Tick::Rescan, 10_000);
             }
             Tick::Weather => {
-                if let Some(t) = &self.st.cfg.weather.town {
+                if let Some(t) = self.st.cfg.weather.town.as_ref().filter(|_| self.st.cfg.may(Net::Weather)) {
                     jobs::weather(&self.link, t);
                     self.after(Tick::Weather, 30 * 60_000);
                 }
@@ -906,13 +907,13 @@ impl App {
                 }
             }
             Tick::Github => {
-                if !self.st.cfg.feeds.github.is_empty() {
+                if self.st.cfg.may(Net::Github) {
                     jobs::github(&self.link, &self.st.cfg.feeds.github);
                     self.after(Tick::Github, 60 * 60_000);
                 }
             }
             Tick::Update => {
-                if self.st.cfg.general.updates && !self.st.update.busy() {
+                if self.st.cfg.may(Net::Updates) && !self.st.update.busy() {
                     crate::update::look(&self.link);
                     self.after(Tick::Update, LOOK);
                 }
@@ -1923,7 +1924,8 @@ impl App {
         if let Some(m) = self.revealed {
             // Shown by the pointer at the edge; hidden again once the pointer is elsewhere.
             let near = !covered.contains(&m) && self.screens.iter().any(|s| s.m.id == m && self.near(s));
-            let busy = self.walk == Some(m) || self.shown.panel.is_some() || self.shown.folder.is_some() || self.shown.menu.is_some() || !matches!(self.grab, crate::input::Grab::None) || self.in_tray_menu();
+            let busy =
+                self.walk == Some(m) || self.shown.panel.is_some() || self.shown.folder.is_some() || self.shown.menu.is_some() || !matches!(self.grab, crate::input::Grab::None) || self.in_tray_menu();
             if !near && !busy {
                 self.revealed = None;
             } else {
@@ -2057,21 +2059,21 @@ impl App {
         (util::monitor_at(x, y) == s.m.id).then(|| s.point(x - s.m.x, 0).0)
     }
     /// How far the pointer is from the top and from the middle, if it is on that screen.
-    fn from_top(&self, s: &Overlay) -> Option<(f32, f32)> {
+    fn off_top(&self, s: &Overlay) -> Option<(f32, f32)> {
         let (x, y) = self.pointer();
         (self.st.cfg.bar.pill_top() && util::monitor_at(x, y) == s.m.id).then(|| ((y - s.m.y) as f32 / s.scale, ((x - s.m.x) as f32 - s.m.w as f32 / 2.0).abs() / s.scale))
     }
     /// At the part of the top edge that calls the pill.
     pub fn at_top(&self, s: &Overlay) -> bool {
         let half = if self.crowded.contains(&s.m.id) { crate::overlay::LINE_CALL } else { crate::overlay::TOP_CALL };
-        self.from_top(s).is_some_and(|(y, x)| y <= if s.has_line() { 7.0 } else { 4.0 } && x <= half)
+        self.off_top(s).is_some_and(|(y, x)| y <= if s.has_line() { 7.0 } else { 4.0 } && x <= half)
     }
     /// Close enough for the pill to stay, open or not.
     fn near_top(&self, s: &Overlay) -> bool {
         // What hangs beside the pill has to be reached as well.
         let wide = if self.st.split() || !self.st.pile.is_empty() { 420.0 } else { 230.0 };
         let deep = if self.crowded.contains(&s.m.id) { 70.0 } else { 150.0 };
-        self.from_top(s).is_some_and(|(y, x)| y < deep && x < wide)
+        self.off_top(s).is_some_and(|(y, x)| y < deep && x < wide)
     }
     pub fn at_edge(&self, s: &Overlay) -> bool {
         self.depth(s).is_some_and(|d| (d as f32) <= (6.0 * s.scale).max(4.0))
@@ -2631,6 +2633,9 @@ impl App {
             self.cancel(Tick::Songs);
             return self.set_field(None);
         }
+        if !self.st.cfg.may(Net::Songs) {
+            return self.say(tr("Finding music is switched off"), tr("Switch it on in Settings, Privacy"));
+        }
         self.st.find = Some(Default::default());
         if self.st.spotify.name.is_some() && !self.run.hands_off {
             util::thread("spotify", os::spotify::ready);
@@ -2699,8 +2704,19 @@ impl App {
     }
     /// A message of our own.
     pub fn say(&mut self, title: &str, body: &str) {
-        let n =
-            notify::Note { id: 0, app: smooth_core::APP.into(), aumid: String::new(), title: title.into(), body: body.into(), at: util::now(), face: None, picture: None, actions: vec![], link: None, reply: None };
+        let n = notify::Note {
+            id: 0,
+            app: smooth_core::APP.into(),
+            aumid: String::new(),
+            title: title.into(),
+            body: body.into(),
+            at: util::now(),
+            face: None,
+            picture: None,
+            actions: vec![],
+            link: None,
+            reply: None,
+        };
         self.st.toast = Some(Toast { note: n, until: Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64), to: To::Sender });
         crate::uia::announce(self, &format!("{title} {body}"));
         self.dirty |= topic::NOTES;
@@ -2927,8 +2943,12 @@ impl App {
     }
     pub fn look_for_update(&mut self) {
         if !self.st.update.busy() {
-            self.st.update.stage = Stage::Looking;
             self.dirty |= topic::UPDATE;
+            if !self.st.cfg.general.online {
+                self.st.update.stage = Stage::Failed(tr("Obar is set to stay offline").into());
+                return;
+            }
+            self.st.update.stage = Stage::Looking;
             crate::update::look(&self.link);
         }
     }
@@ -2999,6 +3019,16 @@ impl App {
         }
         self.unsaved.config = true;
         self.after(Tick::Save, 400);
+        if was.general.online != now.general.online {
+            smooth_platform::web::allow(now.general.online);
+            if now.general.online {
+                // What was left out meanwhile.
+                for t in [Tick::Weather, Tick::Calendars, Tick::Github, Tick::Update] {
+                    self.later(t, 0);
+                }
+                self.lyrics_for_track();
+            }
+        }
         if was.look.native_off != now.look.native_off || was.look.windows != now.look.windows || was.general.replace_taskbar != now.general.replace_taskbar {
             self.native_motion();
         }
@@ -3013,7 +3043,11 @@ impl App {
             self.after(Tick::Restyle, 25);
         }
         if was.general.private != now.general.private {
-            let done = self.screens.iter().fold(true, |ok, s| win::secret(s.show, now.general.private) && ok);
+            // Every screen gets its turn, also after one that has failed.
+            let mut done = true;
+            for s in &self.screens {
+                done &= win::secret(s.show, now.general.private);
+            }
             if !done {
                 // Better to say so than to let somebody believe in it.
                 self.st.cfg.general.private = was.general.private;
