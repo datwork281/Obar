@@ -1101,7 +1101,8 @@ impl State {
         }
         let of_pill = matches!(w, What::Island(i) if i.of_pill()) || crate::overlay::grows_from(self, w) == Some(Island::Pill);
         if !self.cfg.look.island_black || !of_pill {
-            return self.pal;
+            // The bar is as clear as the user likes it. A panel is there to be read.
+            return if matches!(w, What::Island(_)) { self.pal } else { self.pal.legible() };
         }
         let mut p = Palette::new(true, self.pal.accent, 0.95);
         p.tint = (Color::BLACK.alpha(0.97), Color::BLACK.alpha(0.97));

@@ -427,7 +427,7 @@ fn rows(l: &mut List, p: Page) {
             l.field(tr("Colour of your own"), tr("Six signs, as in #fb923c"), Field::Accent, "#fb923c");
             l.section(tr("Glass"));
             let clear = 1.0 - (cfg.look.tint - Look::TINT_MIN) / (Look::TINT_MAX - Look::TINT_MIN);
-            l.slide(tr("Transparency"), "", clear, &smooth_core::i18n::percent((clear * 100.0).round() as i32), Slide::Tint);
+            l.slide(tr("Transparency"), tr("Panels with text stay dense enough to be read"), clear, &smooth_core::i18n::percent((clear * 100.0).round() as i32), Slide::Tint);
             l.pick(
                 tr("Background"),
                 tr("Live blurs what is behind; wallpaper costs less"),

@@ -23,6 +23,10 @@ impl Color {
         let m = |a: f32, b: f32| a + (b - a) * t;
         Color { r: m(self.r, o.r), g: m(self.g, o.g), b: m(self.b, o.b), a: m(self.a, o.a) }
     }
+    /// What is seen when this lies on something opaque.
+    pub fn over(self, below: Color) -> Color {
+        below.mix(self.alpha(1.0), self.a).alpha(1.0)
+    }
     pub fn luminance(self) -> f32 {
         let f = |c: f32| if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) };
         0.2126 * f(self.r) + 0.7152 * f(self.g) + 0.0722 * f(self.b)
@@ -146,6 +150,26 @@ pub struct Palette {
 }
 
 impl Palette {
+    /// What small text needs to be read, by WCAG 2 AA.
+    pub const READABLE: f32 = 4.5;
+
+    /// The contrast of the quieter text where it is hardest to read: on a card, with the worst possible thing behind the glass.
+    fn worst(&self, tint: Color) -> f32 {
+        let behind = if self.dark { Color::WHITE } else { Color::BLACK };
+        let ground = self.card.over(tint.over(behind));
+        self.dim.over(ground).contrast(ground)
+    }
+    /// The same colours on glass with enough body for text, whatever is behind it. For panels: nobody knows what they open over.
+    pub fn legible(mut self) -> Self {
+        let dense = |mut t: Color| {
+            while self.worst(t) < Self::READABLE && t.a < 0.97 {
+                t.a = (t.a + 0.01).min(0.97);
+            }
+            t
+        };
+        self.tint = (dense(self.tint.0), dense(self.tint.1));
+        self
+    }
     pub fn new(dark: bool, accent: Color, strength: f32) -> Self {
         let (h, _, _) = accent.hsl();
         let strength = strength.clamp(0.15, 0.95);
@@ -233,6 +257,32 @@ mod tests {
         assert!(!(20.0..=330.0).contains(&h), "{h}");
         assert_eq!(accent(&img(0x404040, 100)), None);
         assert_eq!(accent(&[]), None);
+    }
+    #[test]
+    fn panels_are_readable_over_anything() {
+        for h in (0..360).step_by(15) {
+            for dark in [true, false] {
+                for strength in [0.15, 0.4, 0.95] {
+                    let thin = Palette::new(dark, vivid(Color::from_hsl(h as f32, 0.9, 0.4)), strength);
+                    let p = thin.legible();
+                    for behind in [Color::WHITE, rgb(0x808080), rgb(0xffe000), Color::BLACK] {
+                        for tint in [p.tint.0, p.tint.1] {
+                            let ground = p.card.over(tint.over(behind));
+                            assert!(p.dim.over(ground).contrast(ground) >= 4.5, "hue {h} dark {dark} strength {strength}");
+                            assert!(p.text.contrast(ground) >= 7.0);
+                        }
+                    }
+                    // It stays glass, and what was dense enough stays as it was.
+                    assert!(p.tint.0.a <= 0.97 && p.tint.0.a >= thin.tint.0.a);
+                    if strength == 0.95 {
+                        assert_eq!(p, thin);
+                    }
+                }
+                // As clear as it can be set, white text on white was what came of it.
+                let thin = Palette::new(dark, rgb(0xf472b6), 0.15);
+                assert!(thin.worst(thin.tint.0) < 3.0);
+            }
+        }
     }
     #[test]
     fn text_is_readable_on_every_accent() {

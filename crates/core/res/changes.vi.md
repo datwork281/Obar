@@ -2,6 +2,8 @@
 - Một công tắc tắt hết kết nối mạng của Obar: Cài đặt, Quyền riêng tư, "Kết nối mạng". Khi tắt, Obar không hỏi và không gửi gì. Liên kết vẫn mở trong trình duyệt.
 - Cũng ở trang đó có danh sách những gì cần mạng và gửi tới đâu, kèm công tắc cho lời bài hát, tìm nhạc và tìm bản mới.
 - Sửa: trên một số bản Windows 11, Obar tự mở lại sau khi bạn đã thoát.
+- Cài đặt, Start và mọi bảng khác đọc được cả khi nằm trên cửa sổ trắng, dù kính để trong tới đâu.
+- Bóng quanh thanh và Island mỏng và nhạt hơn.
 
 ## 0.2.0
 - Tìm tệp trên mọi ổ đĩa, không chỉ nơi Windows lập chỉ mục. Lần đầu Obar đọc các ổ ngầm trong nền. Tắt được trong Cài đặt, Tìm kiếm.

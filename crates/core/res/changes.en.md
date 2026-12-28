@@ -2,6 +2,8 @@
 - One switch keeps Obar offline: Settings, Privacy, "Connect to the internet". While it is off, Obar asks nothing and sends nothing. Links still open in your browser.
 - The same page lists what goes online and where to, with a switch for lyrics, finding music and new versions.
 - Fixed: on some versions of Windows 11, Obar came back by itself after you quit it.
+- Settings, Start and all other panels can be read over a white window too, however clear the glass is set.
+- The shadow around the bar and the island is thinner and lighter.
 
 ## 0.2.0
 - Files are found on all disks, not only where Windows keeps an index. The first time Obar reads the disks in the background. It can be switched off in Settings, Search.

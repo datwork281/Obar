@@ -3,7 +3,7 @@
 use crate::state::{Field, State, What};
 use crate::ui::{draw_sprite, Ctx, Drawn, Out, Spot, Sprite, Ui};
 use crate::views;
-use smooth_compose::glass::{fade, go, scale, zoom};
+use smooth_compose::glass::{fade, go, scale, zoom, Height};
 use smooth_compose::parts::{glide, soft_edges, Aura, Caret, Frame, Lens, Marquee, Wave};
 use smooth_compose::play;
 use smooth_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
@@ -998,6 +998,15 @@ impl Page {
     }
 }
 
+/// The islands lie low, everything else opens above them.
+fn height(w: &What) -> Height {
+    if matches!(w, What::Island(_)) {
+        Height::Low
+    } else {
+        Height::High
+    }
+}
+
 pub struct Surface {
     pub what: What,
     key: views::Key,
@@ -1019,7 +1028,7 @@ impl Surface {
         if matches!(what, What::Menu(_)) {
             glass.over()?;
         }
-        glass.style(style, &cx.st.palette(what))?;
+        glass.style(style, &cx.st.palette(what), height(what))?;
         glass.set_anchor(anchor.0, anchor.1)?;
         let mut s = Surface { what: what.clone(), key: views::key(cx.st, what), swapped: false, page: Page::new(cx, &glass)?, glass, old: vec![], rect: r, morph_from: None };
         s.glass.move_to(s.shape(cx, r), None)?;
@@ -1038,6 +1047,9 @@ impl Surface {
             change = views::Change::Page;
         }
         self.what = what.clone();
+        if other {
+            self.glass.wear(&cx.st.palette(what), height(what), cx.motion.content_in())?;
+        }
         let sized = (px(r, cx.scale).w, px(r, cx.scale).h) != (self.page.size.w, self.page.size.h);
         if change == views::Change::Content {
             // The chrome is painted again where it stands; only the list cross-fades.
@@ -1082,7 +1094,7 @@ impl Surface {
     }
     /// Colours or sizes changed: start over, without a transition.
     pub fn redo(&mut self, cx: &Cx, style: &GlassStyle) -> Result<()> {
-        self.glass.style(style, &cx.st.palette(&self.what))?;
+        self.glass.style(style, &cx.st.palette(&self.what), height(&self.what))?;
         for (p, _) in self.old.drain(..) {
             p.remove(&self.glass);
         }

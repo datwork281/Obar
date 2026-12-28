@@ -617,6 +617,7 @@ Own colours = Tự chọn màu
 Colour of your own = Mã màu riêng
 Six signs, as in #fb923c = Sáu ký tự, ví dụ #fb923c
 Transparency = Độ trong suốt
+Panels with text stay dense enough to be read = Bảng có chữ luôn đủ đậm để đọc được
 An installed font; empty for the usual one = Tên phông đã cài, để trống là mặc định
 Windows opening and closing = Mở và thu cửa sổ
 Speed of windows = Tốc độ cửa sổ

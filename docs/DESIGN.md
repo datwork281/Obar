@@ -50,6 +50,10 @@ cheapest that still looks like glass) and *solid* (also used when Windows is tol
 The live backdrop shows what is behind the *window*, never the glass below in the same window. So a menu, which opens over panels, has a second
 blur between backdrop and tint that takes care of those (`Glass::over`).
 
+The islands wear the tint the user chose. Every panel wears `Palette::legible`: the same colours, dense enough for the quieter
+text to have a contrast of 4.5 on a card with the worst possible thing behind the glass. Islands are `Height::Low`, with a short
+faint shadow, and panels `Height::High`; `Glass::wear` changes both when an island turns into a panel.
+
 ## Movement
 
 `motion` describes springs by angular frequency and damping, and keeps an exact model of each one that runs. When a movement is

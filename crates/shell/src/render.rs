@@ -657,8 +657,8 @@ fn new_version(newer: bool) -> Update {
     Update { release: Some(release), stage: Stage::Rest, looked: Some(Date::new(2026, 5, 14).at(16 * 60)) }
 }
 
-fn glass(p: &mut Painter, pal: Palette, r: Rect, radius: f32) {
-    for i in (1..=14).rev() {
+fn glass(p: &mut Painter, pal: Palette, r: Rect, radius: f32, low: bool) {
+    for i in (1..=if low { 7 } else { 14 }).rev() {
         let g = i as f32 * 1.6;
         p.fill(rect(r.x - g, r.y - g + 5.0, r.w + 2.0 * g, r.h + 2.0 * g), radius + g, Color::BLACK.alpha(if pal.dark { 0.018 } else { 0.007 }));
     }
@@ -763,7 +763,7 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
                 for (i, r) in all {
                     let r = if i.of_pill() && st.cfg.bar.pill_top() { r } else { r.offset(0.0, h - ctx.h) };
                     let what = What::Island(i);
-                    glass(p, st.palette(&what), r, views::radius(st, &what, r.h));
+                    glass(p, st.palette(&what), r, views::radius(st, &what, r.h), true);
                     view(p, st, ctx, &what, r);
                 }
             }
@@ -771,11 +771,11 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
                 let with_phone = *x == What::Start && views::start::show_phone(st, ctx);
                 let main_w = if with_phone { w - 80.0 - views::start::PHONE_GAP - views::start::PHONE_W } else { w - 80.0 };
                 let r = rect(40.0, 40.0, main_w, h - 80.0);
-                glass(p, st.palette(x), r, views::radius(st, x, r.h));
+                glass(p, st.palette(x), r, views::radius(st, x, r.h), matches!(x, What::Island(_)));
                 view(p, st, ctx, x, r);
                 if with_phone {
                     let pr = rect(r.right() + views::start::PHONE_GAP, r.y, views::start::PHONE_W, r.h);
-                    glass(p, st.pal, pr, views::radius(st, &What::Phone, pr.h));
+                    glass(p, st.palette(&What::Phone), pr, views::radius(st, &What::Phone, pr.h), false);
                     view(p, st, ctx, &What::Phone, pr);
                 }
             }

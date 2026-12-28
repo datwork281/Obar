@@ -37,25 +37,52 @@ pub enum Backdrop {
     Solid,
 }
 
+/// How high above the windows it seems to be.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Height {
+    /// The islands: always there, so their shadow keeps to itself.
+    Low,
+    /// What opens above everything else.
+    High,
+}
+impl Height {
+    /// How far the shadow goes, in units of the interface, and how much of it there is.
+    pub const fn shadow(self) -> (f32, f32) {
+        match self {
+            Height::Low => (16.0, 0.5),
+            Height::High => (34.0, 1.0),
+        }
+    }
+}
+#[derive(Clone)]
+struct Shade {
+    brush: CompositionNineGridBrush,
+    reach: f32,
+}
+
 pub struct GlassStyle {
     pub backdrop: Backdrop,
-    pub shadow: CompositionNineGridBrush,
-    pub shadow_reach: f32,
+    low: Shade,
+    high: Shade,
 }
 
 impl GlassStyle {
     pub fn new(gfx: &Rc<Gfx>, backdrop: Backdrop, scale: f32, strength: f32) -> Result<GlassStyle> {
-        let (reach, corner) = ((34.0 * scale).round(), (22.0 * scale).round());
+        Ok(GlassStyle { backdrop, low: Self::shade(gfx, scale, strength, Height::Low)?, high: Self::shade(gfx, scale, strength, Height::High)? })
+    }
+    fn shade(gfx: &Rc<Gfx>, scale: f32, strength: f32, height: Height) -> Result<Shade> {
+        let (far, much) = height.shadow();
+        let (reach, corner) = ((far * scale).round(), (22.0 * scale).round());
         let inset = reach + corner;
         let n = (inset * 2.0) as u32 + 2;
-        let px = shadow_pixels(n, reach, corner, strength);
+        let px = shadow_pixels(n, reach, corner, strength * much);
         let layer = gfx.layer()?;
         layer.paint(n as f32, n as f32, 1.0, |p| p.raw(n, n, &px))?;
         layer.stretch()?;
         let nine = gfx.compositor.CreateNineGridBrush()?;
         nine.SetInsets(inset)?;
         nine.SetSource(layer.brush())?;
-        Ok(GlassStyle { backdrop, shadow: nine, shadow_reach: reach })
+        Ok(Shade { brush: nine, reach })
     }
 }
 
@@ -106,6 +133,11 @@ pub struct Glass {
     fade_until: Cell<Option<Instant>>,
     /// Blurs what other glass of the same window shows underneath.
     frost: RefCell<Option<SpriteVisual>>,
+    /// The shadows it can have, the low one first.
+    shades: RefCell<Option<(Shade, Shade)>>,
+    /// The colours at the top and the bottom.
+    stops: RefCell<Option<[CompositionColorGradientStop; 2]>>,
+    worn: Cell<Option<((Color, Color), Height)>>,
 }
 
 const NAMES: [&HSTRING; 5] = [h!("px"), h!("py"), h!("w"), h!("h"), h!("r")];
@@ -181,6 +213,9 @@ impl Glass {
             lifted: Cell::new(0.0),
             fade_until: Cell::new(None),
             frost: RefCell::new(None),
+            shades: RefCell::new(None),
+            stops: RefCell::new(None),
+            worn: Cell::new(None),
         })
     }
 
@@ -205,7 +240,34 @@ impl Glass {
         Ok(x)
     }
 
-    pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
+    /// It turns into something else, an island into a panel or back: other colours, another height.
+    pub fn wear(&self, p: &Palette, height: Height, time: Duration) -> Result<()> {
+        let Some((tint, was)) = self.worn.get().filter(|w| *w != (p.tint, height)) else { return Ok(()) };
+        if let Some(stops) = self.stops.borrow().as_ref().filter(|_| tint != p.tint) {
+            for (stop, to) in stops.iter().zip([p.tint.0, p.tint.1]) {
+                let a = self.gfx.compositor.CreateColorKeyFrameAnimation()?;
+                a.InsertKeyFrame(1.0, ui_color(to))?;
+                // Not at once even without movement: see "Movement" in DESIGN.md.
+                a.SetDuration(span(time.max(Duration::from_millis(1))))?;
+                stop.StartAnimation(h!("Color"), &a)?;
+            }
+        }
+        self.worn.set(Some((p.tint, height)));
+        if was != height {
+            self.cast(height)?;
+        }
+        Ok(())
+    }
+    fn cast(&self, height: Height) -> Result<()> {
+        let shades = self.shades.borrow();
+        let Some((low, high)) = shades.as_ref() else { return Ok(()) };
+        let Shade { brush, reach: r } = if height == Height::Low { low } else { high };
+        self.shadow.SetBrush(brush)?;
+        self.shadow.StartAnimation(h!("Offset"), &self.expr(&HSTRING::from(format!("Vector3(g.px + g.ex - (g.w + g.ew) * g.ax - {r}, g.py - g.h * g.ay - {r} + {}, 0)", (r * 0.18).round())))?)?;
+        self.shadow.StartAnimation(h!("Size"), &self.expr(&HSTRING::from(format!("Vector2(g.w + g.ew + {}, g.h + {})", r * 2.0, r * 2.0)))?)
+    }
+
+    pub fn style(&self, s: &GlassStyle, p: &Palette, height: Height) -> Result<()> {
         let c = &self.gfx.compositor;
         match &s.backdrop {
             Backdrop::Live => {
@@ -227,7 +289,7 @@ impl Glass {
             let live = matches!(s.backdrop, Backdrop::Live);
             if live {
                 let src = CompositionEffectSourceParameter::Create(h!("below"))?;
-                let brush = c.CreateEffectFactory(&Effect::blur(src.cast::<IGraphicsEffectSource>()?, s.shadow_reach * 0.6))?.CreateBrush()?;
+                let brush = c.CreateEffectFactory(&Effect::blur(src.cast::<IGraphicsEffectSource>()?, s.high.reach * 0.6))?.CreateBrush()?;
                 brush.SetSourceParameter(h!("below"), &c.CreateBackdropBrush()?)?;
                 f.SetBrush(&brush)?;
             }
@@ -247,9 +309,12 @@ impl Glass {
         let tint = c.CreateLinearGradientBrush()?;
         tint.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
         tint.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
-        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.tint.0))?)?;
-        tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.tint.1))?)?;
+        let stops = [c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(p.tint.0))?, c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.tint.1))?];
+        for s in &stops {
+            tint.ColorStops()?.Append(s)?;
+        }
         self.tint.SetBrush(&tint)?;
+        self.stops.replace(Some(stops));
 
         let rim = c.CreateLinearGradientBrush()?;
         rim.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
@@ -258,10 +323,9 @@ impl Glass {
         rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(p.rim.alpha(p.rim.a * 0.3)))?)?;
         self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?.SetStrokeBrush(&rim)?;
 
-        self.shadow.SetBrush(&s.shadow)?;
-        let r = s.shadow_reach;
-        self.shadow.StartAnimation(h!("Offset"), &expr(&HSTRING::from(format!("Vector3(g.px + g.ex - (g.w + g.ew) * g.ax - {r}, g.py - g.h * g.ay - {r} + {}, 0)", (r * 0.18).round())))?)?;
-        self.shadow.StartAnimation(h!("Size"), &expr(&HSTRING::from(format!("Vector2(g.w + g.ew + {}, g.h + {})", r * 2.0, r * 2.0)))?)
+        self.shades.replace(Some((s.low.clone(), s.high.clone())));
+        self.worn.set(Some((p.tint, height)));
+        self.cast(height)
     }
 
     pub fn resize_overlay(&self, w: f32, h: f32) -> Result<()> {
