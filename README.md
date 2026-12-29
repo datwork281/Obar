@@ -8,11 +8,11 @@ Trước đây tên là Orangebar.
 
 **Thanh tác vụ mới cho Windows 11: gọn, mượt, có Dynamic Island và lời bài hát.**
 
-[![Bản mới nhất](https://img.shields.io/github/v/release/datwork281/orangebar?label=b%E1%BA%A3n%20m%E1%BB%9Bi%20nh%E1%BA%A5t&color=FF7A14)](https://github.com/datwork281/orangebar/releases/latest)
+[![Bản mới nhất](https://img.shields.io/github/v/release/datwork281/Obar?label=b%E1%BA%A3n%20m%E1%BB%9Bi%20nh%E1%BA%A5t&color=FF7A14)](https://github.com/datwork281/Obar/releases/latest)
 ![Windows 11](https://img.shields.io/badge/Windows%2011-64--bit-2E8B45)
 ![Giấy phép](https://img.shields.io/badge/gi%E1%BA%A5y%20ph%C3%A9p-GPL--3.0-555)
 
-[**Tải về**](https://github.com/datwork281/orangebar/releases/latest) · [Tính năng](#tính-năng) · [Phím tắt](#phím-tắt) · [Hỏi đáp](#hỏi-đáp) · [English](#english)
+[**Tải về**](https://github.com/datwork281/Obar/releases/latest) · [Tính năng](#tính-năng) · [Phím tắt](#phím-tắt) · [Hỏi đáp](#hỏi-đáp) · [English](#english)
 
 <img src="screenshot.png" width="960" alt="Các phần của Obar: Island hiện giờ và ngày, Island hiện lời bài hát, và thanh tác vụ">
 
@@ -42,7 +42,7 @@ Obar thay thanh tác vụ của Windows 11 bằng một thanh kính nổi, kèm 
 
 **Cần có:** Windows 11, bản 64-bit (x64).
 
-1. Mở [trang tải về](https://github.com/datwork281/orangebar/releases/latest).
+1. Mở [trang tải về](https://github.com/datwork281/Obar/releases/latest).
 2. Tải file `Obar-Setup-….exe`.
 3. Chạy file đó và làm theo các bước. Bạn có thể chọn khởi động cùng Windows và đặt biểu tượng ngoài màn hình nền.
 
@@ -176,7 +176,7 @@ Không có gì được cài khi bạn chưa bấm. Nếu bản mới không kh�
 
 Muốn kiểm tra ngay hoặc tắt việc tìm bản mới, vào **Cài đặt → Giới thiệu**. Bản 1.0.1 trở về trước chưa có chức năng này: hãy tải bộ cài và chạy đè lên một lần. Cài đặt của bạn được giữ nguyên.
 
-Xem các thay đổi ở [trang phát hành](https://github.com/datwork281/orangebar/releases).
+Xem các thay đổi ở [trang phát hành](https://github.com/datwork281/Obar/releases).
 
 ## Gỡ cài đặt
 
@@ -237,7 +237,7 @@ Kiểm tra **Cài đặt Windows → Trợ năng → Hiệu ứng hình ảnh �
 
 </details>
 
-Gặp lỗi khác? [Mở một issue](https://github.com/datwork281/orangebar/issues), ghi phiên bản Obar, phiên bản Windows và cách làm lỗi xuất hiện lại. Có ảnh thì càng tốt.
+Gặp lỗi khác? [Mở một issue](https://github.com/datwork281/Obar/issues), ghi phiên bản Obar, phiên bản Windows và cách làm lỗi xuất hiện lại. Có ảnh thì càng tốt.
 
 ## Quyền riêng tư
 
@@ -315,6 +315,6 @@ Obar là dự án độc lập, không liên quan đến Microsoft, Spotify, App
 - **Look:** eight colour sets, your own colours, transparency and an island you put together yourself.
 - **Languages:** Vietnamese and English.
 
-**Install:** get `Obar-Setup-….exe` from the [latest release](https://github.com/datwork281/orangebar/releases/latest). It needs 64-bit Windows 11. The program is not code-signed, so SmartScreen may warn you. Later versions are offered inside the app and installed only when you click.
+**Install:** get `Obar-Setup-….exe` from the [latest release](https://github.com/datwork281/Obar/releases/latest). It needs 64-bit Windows 11. The program is not code-signed, so SmartScreen may warn you. Later versions are offered inside the app and installed only when you click.
 
 **Licence:** GPL-3.0. Based on [Smooth](https://github.com/fursonek/smooth) by fursonek and its contributors, with window animations from [Lucent Obsidian](https://github.com/Ayoub-Yone/Lucent-Obsidian) (MIT). Not connected with Microsoft.

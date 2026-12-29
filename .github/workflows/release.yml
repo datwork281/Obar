@@ -65,4 +65,5 @@ jobs:
         with:
           subject-path: out/obar.exe
       # Running copies look for a file of this name, and compare it with the sum GitHub keeps.
-      - run: gh release create "$TAG" out/obar.exe out/SHA256SUMS.txt --verify-tag --title "Obar ${TAG#v}" --notes-file out/notes.md
+      # A release made by hand on the website is left as it is.
+      - run: gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" out/obar.exe out/SHA256SUMS.txt --verify-tag --title "Obar ${TAG#v}" --notes-file out/notes.md

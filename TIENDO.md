@@ -1,6 +1,7 @@
 # Tiến độ
 
-## 0.5.0 (29-12-2026), chưa phát hành
+## 0.1.0 (29-12-2026), bản phát hành đầu tiên
+Kho: `datwork281/Obar`. Số phiên bản đặt lại từ đầu: 0.1.0 này chính là 0.5.0 trong lịch sử git; 0.3.0 và 0.4.0 bên dưới là bản thử, chưa từng phát hành. Máy từng cài bản thử phải cài đè 0.1.0 bằng bộ cài thì mới nhận được các bản sau.
 
 **Đã làm**
 - Đủ 10 mục đã định: đổi đơn vị, tiến độ tải trên Island, kéo Island lên để thu, thu nhanh hơn khi chuột rời, hoàn tác khi xóa, bước làm thử ở màn hình chào, "Về mặc định" từng trang, menu Cài đặt 3 nhóm, Start một hàng cài đặt nhanh, thống nhất tên gọi.
