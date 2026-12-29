@@ -156,7 +156,7 @@ fn stamp(v: &str, to_local: &dyn Fn(i64) -> i64) -> Option<(i64, bool)> {
         return Some((d.days() * DAY, true));
     }
     let t = d.days() * DAY + n(9, 11)? * 3600 + n(11, 13)? * 60 + n(13, 15)?;
-    Some((if v.ends_with('Z') { to_local(t) } else { t }, false))
+    Some((if v.ends_with(['Z', 'z']) { to_local(t) } else { t }, false))
 }
 
 /// `PT1H30M`, `P2D`, `P1W` → seconds. Negative lengths and months are not lengths an event can have.
@@ -198,7 +198,7 @@ pub fn events(text: &str, from: Date, to: Date, to_local: &dyn Fn(i64) -> i64) -
     // zone nobody has described is taken as a local one.
     let read = |params: &str, val: &str| {
         let (t, day) = stamp(val, &|u| u)?;
-        let name = if val.ends_with('Z') { Some("UTC") } else { tzid(params) };
+        let name = if val.ends_with(['Z', 'z']) { Some("UTC") } else { tzid(params) };
         Some((t, day, zones.iter().find(|z| !day && name == Some(z.name.as_str()))))
     };
     let here = |t: i64, zone: Option<&Zone>| zone.map_or(t, |z| to_local(z.utc(t)));

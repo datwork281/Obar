@@ -19,9 +19,9 @@ pub enum Clip {
 
 struct Open;
 impl Open {
-    fn new(owner: isize) -> Option<Open> {
+    fn new(owner: isize, tries: u32) -> Option<Open> {
         // Another program may be holding it for a moment.
-        for _ in 0..8 {
+        for _ in 0..tries {
             if unsafe { OpenClipboard(Some(crate::util::hwnd(owner))) }.is_ok() {
                 return Some(Open);
             }
@@ -85,14 +85,21 @@ unsafe fn copy(g: HGLOBAL) -> Option<Vec<u8>> {
 }
 
 pub fn read(owner: isize) -> Option<Clip> {
-    read_changed(owner, &mut 0)
+    read_after(owner, &mut 0, SHORT)
 }
+/// So often the clipboard is asked for, every few milliseconds, where somebody waits for it.
+const SHORT: u32 = 8;
+/// And where nobody does, so that nothing is missed while another program keeps it busy.
+const LONG: u32 = 300;
 
 /// Several notifications may refer to the same clipboard contents. Check while
 /// open, before copying or decoding a potentially large bitmap. Zero is unknown.
 pub fn read_changed(owner: isize, last: &mut u32) -> Option<Clip> {
+    read_after(owner, last, LONG)
+}
+fn read_after(owner: isize, last: &mut u32, tries: u32) -> Option<Clip> {
     unsafe {
-        let _open = Open::new(owner)?;
+        let _open = Open::new(owner, tries)?;
         let sequence = GetClipboardSequenceNumber();
         if sequence != 0 && sequence == *last {
             return None;
@@ -212,9 +219,21 @@ fn put(format: u32, data: &[u8]) -> bool {
         SetClipboardData(format, Some(HANDLE(g.0))).is_ok()
     }
 }
+/// Text that is good for one time only, such as a login code. The history of Windows and its other devices leave it out.
+pub fn write_secret(owner: isize, t: &str) -> bool {
+    let Some(_open) = Open::new(owner, SHORT) else { return false };
+    unsafe {
+        let _ = EmptyClipboard();
+        for name in [w!("CanIncludeInClipboardHistory"), w!("CanUploadToCloudClipboard")] {
+            put(RegisterClipboardFormatW(name), &0u32.to_le_bytes());
+        }
+        put(RegisterClipboardFormatW(w!("ExcludeClipboardContentFromMonitorProcessing")), &[0]);
+        put(CF_UNICODETEXT.0 as u32, &t.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect::<Vec<_>>())
+    }
+}
 pub fn write(owner: isize, c: &Clip) -> bool {
     unsafe {
-        let Some(_open) = Open::new(owner) else { return false };
+        let Some(_open) = Open::new(owner, SHORT) else { return false };
         let _ = EmptyClipboard();
         match c {
             Clip::Text(t) => put(CF_UNICODETEXT.0 as u32, &t.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect::<Vec<_>>()),

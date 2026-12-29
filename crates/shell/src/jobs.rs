@@ -79,6 +79,8 @@ pub enum Msg {
     /// The answer to that message has reached its program, or has not.
     /// Whether the program took it; nothing, if it has not said.
     Answered(u32, Option<bool>),
+    /// The program behind a clicked notification was told, or could not be: number, app, and which of it.
+    Clicked(u32, String, bool),
     /// It is in place, or what went wrong.
     Updated(Result<(), String>),
     /// A small picture of the desktop, its colour, and blurred ones for glass, by screen.
@@ -479,6 +481,22 @@ fn renew(dir: &std::path::Path, url: &str) -> bool {
 }
 fn hash(s: &str) -> u64 {
     s.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3))
+}
+/// Tell a program that its notification was clicked, so that it opens what it was about. `app` is the one it belongs to here.
+pub fn click(link: &Link, id: u32, app: String, aumid: String, args: String) {
+    let link = link.clone();
+    thread("click", move || {
+        let (tx, rx) = channel();
+        thread("hand-over", move || {
+            let _ = tx.send(os::reply::click(&aumid, &args).is_ok());
+        });
+        let heard = rx.recv_timeout(Duration::from_secs(4)).unwrap_or(false);
+        if heard {
+            // Its window needs a moment to come forward.
+            std::thread::sleep(Duration::from_millis(600));
+        }
+        link.send(Msg::Clicked(id, app, heard));
+    });
 }
 /// Hand an answer to the program the message came from.
 pub fn answer(link: &Link, id: u32, aumid: String, to: smooth_core::toast::Reply, words: String) {

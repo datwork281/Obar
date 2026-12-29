@@ -120,7 +120,9 @@ fn time_at(say: Say, low: &[String], at: usize) -> Option<(i64, usize, bool)> {
             i += 1;
         }
     }
-    let after = half(i).filter(|_| before.is_none() && t.pm.is_none());
+    // In "8:30 tối nay" the last two words are one: this evening.
+    let evening = phrase(say, |w| &w.evening, low, i).is_some();
+    let after = half(i).filter(|_| before.is_none() && t.pm.is_none() && !evening);
     i += after.map_or(0, |h| h.1);
     t.pm = t.pm.or(before.or(after).map(|h| h.0));
     t.dotted &= t.pm.is_none();
@@ -135,11 +137,15 @@ fn means_day(say: Say, low: &[String], at: usize, n: usize) -> bool {
         return true;
     }
     let rest = at + n;
+    // "wed at 3pm" cannot be anything else.
+    if (rest + 1..=low.len().min(rest + 2)).any(|to| ends_with(say, |w| &w.at, &low[rest..to]) == to - rest && time_at(say, low, to).is_some()) {
+        return true;
+    }
     at > 0 && low[at - 1] != "the" && (rest == low.len() || time_at(say, low, rest).is_some_and(|t| rest + t.1 == low.len()))
 }
 /// A day that begins at this word, and how many words it takes.
 fn day_at(say: Say, low: &[String], at: usize, today: Date) -> Option<(Date, usize)> {
-    let near: [(Of, i64); 3] = [(|w| &w.today, 0), (|w| &w.tomorrow, 1), (|w| &w.after_tomorrow, 2)];
+    let near: [(Of, i64); 4] = [(|w| &w.today, 0), (|w| &w.evening, 0), (|w| &w.tomorrow, 1), (|w| &w.after_tomorrow, 2)];
     let near = near.into_iter().filter_map(|(of, days)| Some((today.add(days), phrase(say, of, low, at)?)));
     let days: [Of; 7] = [|w| &w.days[0], |w| &w.days[1], |w| &w.days[2], |w| &w.days[3], |w| &w.days[4], |w| &w.days[5], |w| &w.days[6]];
     let named = days.into_iter().enumerate().filter_map(|(wd, of)| {
@@ -160,7 +166,7 @@ fn apart(w: &'static Words, part: &str) -> String {
     let mut rest = part;
     let half = |t: &str| w.am.iter().chain(&w.pm).filter(|h| t.starts_with(**h)).map(|h| h.len()).max();
     loop {
-        let days = [&w.today, &w.tomorrow, &w.after_tomorrow].into_iter().chain(&w.days).flatten();
+        let days = [&w.today, &w.evening, &w.tomorrow, &w.after_tomorrow].into_iter().chain(&w.days).flatten();
         let day = days.filter(|d| rest.starts_with(**d)).map(|d| d.len()).max();
         let time = || {
             let from = half(rest).unwrap_or(0);
@@ -241,6 +247,10 @@ fn read(say: Say, text: &str, today: Date, page: Date) -> Option<Entry> {
         words.push(i);
         i += 1;
     }
+    // "Film tonight at 8:30" is not in the morning.
+    if (0..low.len()).any(|i| phrase(say, |w| &w.evening, &low, i).is_some()) {
+        minutes = minutes.map(|m| if (60..12 * 60).contains(&m) { m + 12 * 60 } else { m });
+    }
     let title = words.iter().map(|i| toks[*i]).collect::<Vec<_>>().join(" ").trim_matches([',', ' ']).to_string();
     (!title.is_empty()).then_some(Entry { title, day: day.unwrap_or(page), minutes })
 }
@@ -274,22 +284,28 @@ fn length(say: Say, text: &str) -> Option<i64> {
     if let Ok(m) = t.parse::<i64>() {
         return (1..=1440).contains(&m).then(|| m * 60);
     }
-    if let Some((m, s)) = t.split_once(':') {
-        let v = m.trim().parse::<i64>().ok()?.checked_mul(60)?.checked_add(s.trim().parse().ok()?)?;
-        return (v > 0 && v <= DAY_MAX).then_some(v);
+    if t.contains(':') {
+        // "1:30" is minutes and seconds, "1:30:00" has hours in front.
+        let parts = t.split(':').map(|p| p.trim().parse::<i64>().ok().filter(|n| *n >= 0)).collect::<Option<Vec<_>>>()?;
+        let v = parts.iter().try_fold(0i64, |v, n| v.checked_mul(60)?.checked_add(*n))?;
+        return (parts.len() <= 3 && v > 0 && v <= DAY_MAX).then_some(v);
     }
     let (mut total, mut num) = (0i64, String::new());
     let mut unit = String::new();
+    // "1h 30" is an hour and thirty minutes.
+    let mut hours = false;
     let mut flush = |num: &mut String, unit: &mut String| -> Option<()> {
         if num.is_empty() && unit.is_empty() {
             return Some(());
         }
         let k = match unit.as_str() {
+            "" if hours && num.len() <= 2 && num.parse::<i64>().is_ok_and(|n| n < 60) => 60,
             u if has(say, |w| &w.hours, u) => 3600,
             u if has(say, |w| &w.minutes, u) => 60,
             u if has(say, |w| &w.seconds, u) => 1,
             _ => return None,
         };
+        hours = k == 3600;
         let secs = (num.replace(',', ".").parse::<f64>().ok()? * k as f64).round();
         if !(0.0..=DAY_MAX as f64).contains(&secs) {
             return None;
@@ -309,7 +325,7 @@ fn length(say: Say, text: &str) -> Option<i64> {
                 return None;
             }
             num.push(c);
-        } else if matches!(c, '.' | ',') && !num.is_empty() && unit.is_empty() {
+        } else if matches!(c, '.' | ',') && unit.is_empty() && (!num.is_empty() || !before.is_alphanumeric()) {
             // "1.5h", or "2,5 min" the way it is written in Polish.
             num.push(c);
         } else if c.is_alphabetic() {
@@ -327,6 +343,31 @@ const DAY_MAX: i64 = 86_400;
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn lengths_as_people_write_them() {
+        for (t, secs) in [(".5h", 1800), ("1h 30", 5400), ("1h30", 5400), ("1:30:00", 5400), ("1:30", 90), ("2h 15m", 8100), ("1h 30m 5s", 5405)] {
+            assert_eq!(length(&say(&["en", "vi"]), t), Some(secs), "{t}");
+        }
+        for t in ["1h 75", "1m 30 5", "1:2:3:4", "1:-5", "5-10 min", "1h 30 20"] {
+            assert_eq!(length(&say(&["en", "vi"]), t), None, "{t}");
+        }
+    }
+    #[test]
+    fn this_evening_is_not_in_the_morning() {
+        let today = Date::new(2026, 12, 29);
+        for (t, title, at) in [
+            ("Film tonight at 8:30", "Film", (20, 30)),
+            ("Film tonight 20:30", "Film", (20, 30)),
+            ("Xem phim tối nay lúc 8:30", "Xem phim", (20, 30)),
+            ("Xem phim 8:30 tối nay", "Xem phim", (20, 30)),
+            ("Họp chiều nay 3h", "Họp", (15, 0)),
+        ] {
+            let e = read(&say(&["en", "vi"]), t, today, today).unwrap();
+            assert_eq!((e.title.as_str(), e.day, e.minutes), (title, today, Some(at.0 * 60 + at.1)), "{t}");
+        }
+        let e = read(&say(&["en", "vi"]), "Dentist wed at 3pm", today, today).unwrap();
+        assert_eq!((e.title.as_str(), e.day, e.minutes), ("Dentist", today.add(1), Some(900)));
+    }
     fn say(codes: &[&str]) -> Vec<&'static Words> {
         codes.iter().map(|c| crate::i18n::find(c).unwrap().words()).collect()
     }

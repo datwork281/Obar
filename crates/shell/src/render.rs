@@ -1014,6 +1014,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         actions: vec![],
         link: None,
         reply: None,
+        launch: None,
     };
     st.notes = vec![
         note(1, "Mail", "MSEdge", "Olek Kowal", "Are we still on for tomorrow? I can bring the prints and review the latest slides together.", 240),

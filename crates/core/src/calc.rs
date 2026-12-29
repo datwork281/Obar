@@ -4,18 +4,31 @@
 pub fn eval(src: &str, comma: bool) -> Option<f64> {
     let s = src.trim().trim_end_matches('=');
     let s = if comma { s.to_string() } else { ungroup(s) };
-    let s = s.replace(',', ".").replace('×', "*").replace('÷', "/").replace(" of ", "*").replace(" z ", "*");
-    if !s.chars().any(|c| c.is_ascii_digit()) && !s.contains("pi") {
+    let s = s.to_lowercase().replace(',', ".").replace('×', "*").replace('÷', "/").replace(" of ", "*").replace(" z ", "*");
+    if !s.chars().any(|c| c.is_ascii_digit()) && !s.contains("pi") && !s.contains("(e)") {
         return None;
     }
     let whole: String = s.split_whitespace().collect();
     // A bare number is not a calculation.
-    if whole.parse::<f64>().is_ok() || !spaced(&s) {
+    if whole.parse::<f64>().is_ok() || !spaced(&s) || is_date(&whole) {
         return None;
     }
     let mut p = P { c: whole.chars().collect(), i: 0, depth: 0 };
     let v = p.sum()?;
     (p.i == p.c.len() && v.is_finite()).then_some(v)
+}
+
+/// `2026-12-29` or `29/12/2026`, which nobody wants to subtract or divide.
+fn is_date(s: &str) -> bool {
+    ['-', '/', '.'].iter().any(|sign| {
+        let parts: Vec<&str> = s.split(*sign).collect();
+        let [a, b, c] = parts[..] else { return false };
+        let digits = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());
+        let small = |t: &str, most: u32| t.len() <= 2 && t.parse::<u32>().is_ok_and(|n| (1..=most).contains(&n));
+        let year = |t: &str| t.len() == 4 && matches!(t.as_bytes()[0], b'1' | b'2');
+        let days = |x, y| small(x, 12) && small(y, 31) || small(x, 31) && small(y, 12);
+        [a, b, c].iter().all(|t| digits(t)) && (year(a) && days(b, c) || year(c) && days(a, b))
+    })
 }
 
 /// A number, written down or worked out: `1,500`, `10 000`, `1/2`.
@@ -104,7 +117,12 @@ impl P {
             if self.eat('*') {
                 v *= self.unary()?
             } else if self.eat('/') {
-                v /= self.unary()?
+                let by = self.unary()?;
+                // Or `1/(1/0)` would be nothing at all.
+                if by == 0.0 {
+                    return None;
+                }
+                v /= by
             } else if self.peek() == Some('(') {
                 v *= self.unary()?
             } else {
@@ -205,6 +223,15 @@ mod tests {
         ok(" 2 * ( 3 + 4 ) ", "14");
         for bad in ["7 11", "2026 12", "10 000", "2 3*4", "4*2 3", "1.5 000+1", "1000 000+1"] {
             assert_eq!(eval(bad, false), None, "{bad}");
+        }
+    }
+    #[test]
+    fn dates_capitals_and_nothing() {
+        for bad in ["2026-12-29", "29/12/2026", "12-29-2026", "1/(1/0)", "5/(2-2)"] {
+            assert_eq!(eval(bad, false), None, "{bad}");
+        }
+        for (s, v) in [("ln(e)", "1"), ("LN(E)", "1"), ("2*PI", "6.2831853072"), ("2026-12", "2014"), ("2000/50/4", "10"), ("2026-12-29-1", "1984")] {
+            assert_eq!(eval(s, false).map(show).as_deref(), Some(v), "{s}");
         }
     }
     #[test]

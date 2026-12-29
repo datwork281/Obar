@@ -790,7 +790,8 @@ pub fn watch(post: Post<Change>) {
             }
             EVENT_OBJECT_SHOW => {
                 match class(h).as_str() {
-                    "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" => {}
+                    // At once, or it can be seen for a moment, on a second screen most of all.
+                    "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" => crate::taskbar::cover(),
                     ISLAND if is_bubble(h) => return tell(Change::Bubble(id(h))),
                     "Windows.UI.Core.CoreWindow" if HIDE_TOASTS.load(Relaxed) && is_toast_window(h) => {
                         unsee(h);

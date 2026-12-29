@@ -127,8 +127,18 @@ fn keep(all: Vec<Arc<Disk>>, turn: u64) {
             thread("watch", move || watch(&d, &wanted));
         }
     }
+    // Listening comes before reading, or what is made in between is never heard of.
+    let listens = |d: &Arc<Disk>| unplugs(d.letter) || d.missed.load(SeqCst) || d.watch.lock().is_ok_and(|w| w.is_some());
+    for _ in 0..60 {
+        if all.iter().all(listens) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    std::thread::sleep(Duration::from_millis(50));
     let read = |d: &Disk| {
-        d.missed.store(false, SeqCst);
+        // Without somebody listening there will be more to miss.
+        d.missed.store(!unplugs(d.letter) && d.watch.lock().is_ok_and(|w| w.is_none()), SeqCst);
         if let Some(n) = Names::read(&d.root, Path::new(&format!("{}\\", d.root)), &wanted) {
             if wanted() {
                 let _ = n.save(&file(d.letter));

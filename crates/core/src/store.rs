@@ -29,9 +29,14 @@ pub fn read_bytes(path: &Path) -> Option<Vec<u8>> {
             Err(_) => {}
         }
     }
-    let _ = std::fs::rename(path, path.with_extension("bad"));
+    if std::fs::rename(path, path.with_extension("bad")).is_err() {
+        // Somebody still holds it. What is in it must not be written over with what we begin with instead.
+        UNREAD.lock().unwrap().insert(path.to_path_buf());
+    }
     None
 }
+/// Files that are there but could not be read.
+static UNREAD: std::sync::Mutex<std::collections::BTreeSet<std::path::PathBuf>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
 
 /// Reads a file, or gives the default. A file that makes no sense is kept as `.bad`.
 pub fn load<T: DeserializeOwned + Default>(path: &Path) -> T {
@@ -64,6 +69,12 @@ pub fn save<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
+    }
+    if UNREAD.lock().unwrap().contains(path) {
+        match std::fs::rename(path, path.with_extension("bad")) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+            _ => drop(UNREAD.lock().unwrap().remove(path)),
+        }
     }
     let tmp = path.with_extension("tmp");
     let mut f = std::fs::File::create(&tmp)?;

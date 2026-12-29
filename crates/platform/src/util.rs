@@ -486,6 +486,7 @@ pub mod session {
     use windows::Win32::System::Power::*;
     use windows::Win32::System::Shutdown::*;
     use windows::Win32::System::Threading::*;
+    use windows::Win32::UI::WindowsAndMessaging::*;
 
     pub fn lock() {
         unsafe {
@@ -511,7 +512,15 @@ pub mod session {
     }
     pub fn sleep() {
         let _ = allow();
-        std::thread::spawn(|| unsafe { SetSuspendState(false, false, false) });
+        std::thread::spawn(|| unsafe {
+            // With Modern Standby there is no such state. The computer goes to sleep by itself once its screen is off.
+            let mut has = SYSTEM_POWER_CAPABILITIES::default();
+            if GetPwrCapabilities(&mut has) && has.AoAc && !has.SystemS3 {
+                let _ = PostMessageW(Some(HWND_BROADCAST), WM_SYSCOMMAND, WPARAM(SC_MONITORPOWER as usize), LPARAM(2));
+            } else {
+                SetSuspendState(false, false, false);
+            }
+        });
     }
     pub fn hibernate() {
         let _ = allow();

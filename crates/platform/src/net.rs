@@ -71,7 +71,7 @@ pub enum Cmd {
     Linked(String, bool, u8),
     Connect(String, Option<String>),
     /// See whether joining this network has worked; so many looks are left, and whether to forget on failure.
-    Check(String, u8, bool),
+    Check(String, u8, bool, u32),
     Disconnect,
 }
 
@@ -290,10 +290,14 @@ fn profile_for(ssid: &str, password: &str, auth: DOT11_AUTH_ALGORITHM, cipher: D
     if has_key && password.is_empty() {
         return None;
     }
-    let key = if has_key { format!("<sharedKey><keyType>passPhrase</keyType><protected>false</protected><keyMaterial>{}</keyMaterial></sharedKey>", esc(password)) } else { String::new() };
+    // 64 of these digits are the key itself, and no words can be that long.
+    let kind = if password.len() == 64 && password.bytes().all(|b| b.is_ascii_hexdigit()) { "networkKey" } else { "passPhrase" };
+    let key = if has_key { format!("<sharedKey><keyType>{kind}</keyType><protected>false</protected><keyMaterial>{}</keyMaterial></sharedKey>", esc(password)) } else { String::new() };
     // Anybody can put up an open network with the same name, so those are never joined unasked.
     let s = esc(ssid);
-    Some(format!("<?xml version=\"1.0\"?><WLANProfile xmlns=\"http://www.microsoft.com/networking/WLAN/profile/v1\"><name>{s}</name><SSIDConfig><SSID><name>{s}</name></SSID></SSIDConfig><connectionType>ESS</connectionType><connectionMode>{mode}</connectionMode><MSM><security><authEncryption><authentication>{auth_name}</authentication><encryption>{enc_name}</encryption><useOneX>false</useOneX></authEncryption>{key}</security></MSM></WLANProfile>"))
+    // The name as it is sent, or Windows looks for other letters than the plain English ones in vain. One that could not be read has none.
+    let hex = if ssid.contains('\u{fffd}') { String::new() } else { format!("<hex>{}</hex>", ssid.bytes().map(|b| format!("{b:02X}")).collect::<String>()) };
+    Some(format!("<?xml version=\"1.0\"?><WLANProfile xmlns=\"http://www.microsoft.com/networking/WLAN/profile/v1\"><name>{s}</name><SSIDConfig><SSID>{hex}<name>{s}</name></SSID></SSIDConfig><connectionType>ESS</connectionType><connectionMode>{mode}</connectionMode><MSM><security><authEncryption><authentication>{auth_name}</authentication><encryption>{enc_name}</encryption><useOneX>false</useOneX></authEncryption>{key}</security></MSM></WLANProfile>"))
 }
 
 /// `Bluetooth#Bluetooth<this PC>-aa:bb:cc:dd:ee:ff` ends in the address of the device.
@@ -386,6 +390,8 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
         let mut net = Net::default();
         let mut pending: Option<Scan> = None;
         let mut last = None;
+        // Counts the attempts to join: an old one must not undo a newer one.
+        let mut attempt = 0u32;
         let mut cmd = Cmd::Refresh;
         loop {
             let scan = matches!(cmd, Cmd::Scan);
@@ -419,19 +425,20 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
                 }
                 Cmd::Connect(ssid, pw) => {
                     net.failed = None;
+                    attempt += 1;
                     match Wlan::open().and_then(|w| w.connect(&ssid, pw.as_deref())) {
-                        Some(forget_on_fail) => later(&own, 1500, Cmd::Check(ssid, 10, forget_on_fail)),
+                        Some(forget_on_fail) => later(&own, 1500, Cmd::Check(ssid, 10, forget_on_fail, attempt)),
                         None => net.failed = Some(ssid),
                     }
                     later(&own, 2500, Cmd::Scan);
                 }
-                Cmd::Check(ssid, left, forget_on_fail) => {
+                Cmd::Check(ssid, left, forget_on_fail, of) if of == attempt => {
                     if let Some(w) = Wlan::open() {
                         let on = w.list().is_ok_and(|l| l.iter().any(|w| w.ssid == ssid && w.connected));
                         if on {
                             later(&own, 0, Cmd::Scan);
                         } else if left > 0 {
-                            later(&own, 1500, Cmd::Check(ssid, left - 1, forget_on_fail));
+                            later(&own, 1500, Cmd::Check(ssid, left - 1, forget_on_fail, of));
                         } else {
                             // A wrong password must not stay, or nobody would be asked for the right one.
                             if forget_on_fail {
@@ -524,6 +531,14 @@ mod tests {
         assert!(
             p.contains("<authentication>open</authentication>") && p.contains("<encryption>none</encryption>") && p.contains("<connectionMode>manual</connectionMode>") && !p.contains("sharedKey")
         );
+    }
+    #[test]
+    fn keys_of_digits_and_names_of_any_letters() {
+        let p = |name: &str, key: &str| profile_for(name, key, DOT11_AUTH_ALGO_RSNA_PSK, DOT11_CIPHER_ALGO_CCMP).unwrap();
+        assert!(p("a", &"0aF9".repeat(16)).contains("<keyType>networkKey</keyType>"));
+        assert!(p("a", &"0aG9".repeat(16)).contains("<keyType>passPhrase</keyType>"));
+        assert!(p("Nhà", "secret12").contains("<SSID><hex>4E68C3A0</hex><name>Nhà</name></SSID>"));
+        assert!(!p("Nh\u{fffd}", "secret12").contains("<hex>"));
     }
     #[test]
     fn wpa2_and_wpa_profiles() {

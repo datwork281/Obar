@@ -39,14 +39,22 @@ pub fn activator(aumid: &str) -> Option<GUID> {
     named.or_else(of_link).or_else(of_package)
 }
 
+/// Tell the program that its notification was clicked. `args` is what the notification has for that.
+pub fn click(aumid: &str, args: &str) -> Result<()> {
+    tell(aumid, args, &[])
+}
 /// Give the words to the program. Waits for it, and may have to start it, so not for the interface.
 pub fn send(aumid: &str, to: &Reply, words: &str) -> Result<()> {
+    let all: Vec<(&str, &str)> = [(to.field.as_str(), words)].into_iter().chain(to.rest.iter().map(|(k, v)| (k.as_str(), v.as_str()))).collect();
+    tell(aumid, &to.args, &all)
+}
+fn tell(aumid: &str, args: &str, fields: &[(&str, &str)]) -> Result<()> {
     let id = activator(aumid).ok_or_else(|| Error::from(windows::Win32::Foundation::REGDB_E_CLASSNOTREG))?;
-    let pairs: Vec<(HSTRING, HSTRING)> = [(to.field.as_str(), words)].into_iter().chain(to.rest.iter().map(|(k, v)| (k.as_str(), v.as_str()))).map(|(k, v)| (k.into(), v.into())).collect();
+    let pairs: Vec<(HSTRING, HSTRING)> = fields.iter().map(|(k, v)| ((*k).into(), (*v).into())).collect();
     let data: Vec<NOTIFICATION_USER_INPUT_DATA> = pairs.iter().map(|(k, v)| NOTIFICATION_USER_INPUT_DATA { Key: PCWSTR(k.as_ptr()), Value: PCWSTR(v.as_ptr()) }).collect();
     unsafe {
         let who: INotificationActivationCallback = CoCreateInstance(&id, None, CLSCTX_LOCAL_SERVER)?;
-        who.Activate(&HSTRING::from(aumid), &HSTRING::from(&to.args), &data)
+        who.Activate(&HSTRING::from(aumid), &HSTRING::from(args), &data)
     }
 }
 
@@ -66,7 +74,7 @@ mod tests {
                 let mut all = HEARD.lock().unwrap();
                 all.push(id.to_string().unwrap());
                 all.push(args.to_string().unwrap());
-                for d in std::slice::from_raw_parts(data, n as usize) {
+                for d in if n == 0 { &[] } else { std::slice::from_raw_parts(data, n as usize) } {
                     all.push(format!("{}={}", d.Key.to_string().unwrap(), d.Value.to_string().unwrap()));
                 }
             }
@@ -99,11 +107,11 @@ mod tests {
             assert_eq!(activator(NAME), Some(ID));
             let f: IClassFactory = Factory.into();
             let on = CoRegisterClassObject(&ID, &f, CLSCTX_LOCAL_SERVER, REGCLS_MULTIPLEUSE).unwrap();
-            let sent = send(NAME, &to, "Chào Hà 😀 & <b>");
+            let sent = send(NAME, &to, "Chào Hà 😀 & <b>").and_then(|()| click(NAME, "tag=7"));
             let _ = CoRevokeClassObject(on);
             reg_delete_tree(HKEY_CURRENT_USER, &key);
             sent.unwrap();
         }
-        assert_eq!(*HEARD.lock().unwrap(), [NAME, "action=reply&peer=5", "fastReply=Chào Hà 😀 & <b>", "l=2"]);
+        assert_eq!(*HEARD.lock().unwrap(), [NAME, "action=reply&peer=5", "fastReply=Chào Hà 😀 & <b>", "l=2", NAME, "tag=7"]);
     }
 }

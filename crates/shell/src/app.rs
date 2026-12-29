@@ -1501,6 +1501,7 @@ impl App {
                 }
             }
             Msg::Answered(id, went) => self.answered(id, went),
+            Msg::Clicked(id, app, heard) => self.clicked(id, &app, heard),
             Msg::Weather(k) => {
                 match k {
                     Some(k) => {
@@ -2582,7 +2583,7 @@ impl App {
         let app = self.st.app_name(&id);
         let body = if p.message { tr("New message") } else { tr("New notification") };
         let path = p.picture.as_ref().map(|_| file(DRAWN).join(format!("{now}-{n}.png")).to_string_lossy().into_owned());
-        let note = notify::Note { id: n, title: app.clone(), app, aumid: id, body: body.into(), at: now, face: None, picture: path.clone(), actions: vec![], link: None, reply: None };
+        let note = notify::Note { id: n, title: app.clone(), app, aumid: id, body: body.into(), at: now, face: None, picture: path.clone(), actions: vec![], link: None, reply: None, launch: None };
         if let (Some(path), Some(p)) = (path, p.picture) {
             // Kept on the disk only until it is dismissed, as the pictures in memory are thrown out now and then.
             self.st.icons.borrow_mut().insert(format!("{}{path}", crate::icons::BIG), Some(Bitmap::new(p.w, p.h, p.bgra.clone())));
@@ -2732,6 +2733,7 @@ impl App {
             actions: vec![],
             link: None,
             reply: None,
+            launch: None,
         };
         self.st.toast = Some(Toast { note: n, until: Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64), to: To::Sender });
         crate::uia::announce(self, &format!("{title} {body}"));
@@ -2807,6 +2809,7 @@ impl App {
                     actions: vec![],
                     link: has_link.then_some(link),
                     reply: None,
+                    launch: None,
                 };
                 self.st.toast = Some(Toast { note: n, until: Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds.max(8) as u64), to: if has_link { To::Sender } else { To::Home } });
                 crate::uia::announce(self, &format!("{title} {body}"));
@@ -2896,7 +2899,7 @@ impl App {
                 let id = self.st.apps.iter().find(|a| a.target.eq_ignore_ascii_case(&exe)).map_or(exe, |a| a.id.clone());
                 if !self.st.cfg.alerts.muted.contains(&id) {
                     let app = self.st.app_name(&id);
-                    self.toast(notify::Note { id: 0, app, aumid: id, title, body, at: util::now(), face: None, picture: None, actions: vec![], link: None, reply: None });
+                    self.toast(notify::Note { id: 0, app, aumid: id, title, body, at: util::now(), face: None, picture: None, actions: vec![], link: None, reply: None, launch: None });
                 }
             }
         }

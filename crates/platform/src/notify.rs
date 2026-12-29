@@ -3,7 +3,7 @@ use crate::sqlite::Db;
 use crate::Post;
 use smooth_core::jump::{badge, Badge};
 use smooth_core::looks::Looks;
-use smooth_core::toast::{actions, face, lines, link, picture, Face, NoteAction, Reply};
+use smooth_core::toast::{actions, face, launch, lines, link, picture, Face, NoteAction, Reply};
 use std::collections::{HashMap, HashSet};
 use std::ffi::CStr;
 use std::fs::File;
@@ -32,6 +32,8 @@ pub struct Note {
     pub actions: Vec<NoteAction>,
     /// How to answer it from here, if its program can be told.
     pub reply: Option<Reply>,
+    /// What to tell its program after a click, if it can be told.
+    pub launch: Option<String>,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
@@ -77,11 +79,11 @@ fn read(ids: &[u32], known: &[Note], hears: &mut HashMap<String, bool>) -> Optio
         let Some([xml, sender, at]) = db.rows(ONE, *id as i64)?.pop().and_then(|r| <[String; 3]>::try_from(r).ok()) else { continue };
         let mut lines = lines(&xml);
         let title = if lines.is_empty() { String::new() } else { lines.remove(0) };
-        let reply = smooth_core::toast::reply(&xml).filter(|_| match hears.get(&sender) {
-            Some(true) => true,
-            // Asked again each time: a program may name somebody only once it runs.
-            _ => *hears.entry(sender.clone()).insert_entry(crate::reply::activator(&sender).is_some()).get(),
-        });
+        let (mut reply, mut launch) = (smooth_core::toast::reply(&xml), launch(&xml));
+        // Asked again each time: a program may name somebody only once it runs.
+        if (reply.is_some() || launch.is_some()) && hears.get(&sender) != Some(&true) && !*hears.entry(sender.clone()).insert_entry(crate::reply::activator(&sender).is_some()).get() {
+            (reply, launch) = (None, None);
+        }
         out.push(Note {
             id: *id,
             app: known.iter().find(|n| n.aumid == sender).map_or_else(|| crate::apps::sender_name(&sender), |n| n.app.clone()),
@@ -94,6 +96,7 @@ fn read(ids: &[u32], known: &[Note], hears: &mut HashMap<String, bool>) -> Optio
             picture: picture(&xml),
             actions: actions(&xml),
             reply,
+            launch,
         });
     }
     Some(out)
@@ -111,6 +114,13 @@ fn badges() -> Option<HashMap<String, Badge>> {
         };
     }
     Some(out)
+}
+/// Which notifications there are, by the same list.
+fn listed() -> Option<Vec<u32>> {
+    // 0: it does not run out. Otherwise the time in the units of a file.
+    const ALL: &CStr = c"SELECT Id FROM Notification WHERE Type = 'toast' AND (ExpiryTime IS NULL OR ExpiryTime = 0 OR ExpiryTime > ?1)";
+    let now = (crate::util::now() + 11_644_473_600) * 10_000_000;
+    Some(Db::open(&database()?)?.rows(ALL, now)?.into_iter().filter_map(|r| r.first()?.parse().ok()).collect())
 }
 /// The official way, in case the other one stops working.
 fn ask(n: &UserNotification) -> Result<Note> {
@@ -138,6 +148,7 @@ fn ask(n: &UserNotification) -> Result<Note> {
         picture: None,
         actions: vec![],
         reply: None,
+        launch: None,
     })
 }
 
@@ -169,6 +180,9 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
         let mut forced = false;
         let mut looks = Looks::default();
         let mut marks = HashMap::new();
+        // How often Windows wrote to its list only because we asked. On some computers it does each time, and each time that
+        // looked like news to us: that went on for as long as there was a notification.
+        let mut loud = 0;
         loop {
             // The change event only works for packaged apps, so look every now and then. Every notification
             // there is costs several calls into another process, so ask first whether anything was written.
@@ -195,11 +209,22 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
                 looks.again();
                 continue;
             }
-            let Ok(list) = l.GetNotificationsAsync(NotificationKinds::Toast).and_then(|a| a.join()) else {
-                looks.again();
-                continue;
+            let quiet = if loud >= 3 { listed() } else { None };
+            let before = stamp();
+            let list = match quiet {
+                Some(_) => None,
+                None => match l.GetNotificationsAsync(NotificationKinds::Toast).and_then(|a| a.join()) {
+                    Ok(v) => Some(v),
+                    Err(_) => {
+                        looks.again();
+                        continue;
+                    }
+                },
             };
-            let ids: Vec<u32> = (&list).into_iter().filter_map(|n| n.Id().ok()).collect();
+            let ids: Vec<u32> = quiet.unwrap_or_else(|| list.iter().flatten().filter_map(|n| n.Id().ok()).collect());
+            if list.is_some() && ids == looked && stamp() != before {
+                loud += 1;
+            }
             still_gone(&mut gone, &ids);
             if !forced && seen.is_some() && ids.len() == looked.len() && ids.iter().all(|i| looked.contains(i)) {
                 continue;
@@ -211,7 +236,13 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
                     looks.again();
                     continue;
                 }
-                None => list.into_iter().filter_map(|n| ask(&n).ok()).collect(),
+                // Neither way to the words works like this, so ask Windows again.
+                None if list.is_none() => {
+                    loud = 0;
+                    looks.again();
+                    continue;
+                }
+                None => list.into_iter().flatten().filter_map(|n| ask(&n).ok()).collect(),
             };
             // One that is not written down yet is there the next time. If it never is, that is that.
             late = if now.len() < ids.len() && late < 5 { late + 1 } else { 0 };

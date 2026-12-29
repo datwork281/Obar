@@ -157,8 +157,9 @@ fn read(v: &Value, now: &str) -> Option<Weather> {
         .iter()
         .enumerate()
         .filter(|(_, t)| t.as_str().is_some_and(|t| t >= now.get(..13).unwrap_or(now)))
+        .filter_map(|(i, t)| Some((t.as_str()?.get(11..13)?.parse().ok()?, h["temperature_2m"][i].as_f64()? as f32, sky(h["weather_code"][i].as_i64()?), f(&h["precipitation_probability"][i]))))
+        // Counted at the end: an hour without a forecast is left out.
         .take(24)
-        .filter_map(|(i, t)| Some((t.as_str()?.get(11..13)?.parse().ok()?, f(&h["temperature_2m"][i]), sky(h["weather_code"][i].as_i64()?), f(&h["precipitation_probability"][i]))))
         .collect();
     let d = &v["daily"];
     let days = d["time"]

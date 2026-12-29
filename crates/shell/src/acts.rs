@@ -448,6 +448,19 @@ impl App {
             Act::NoteOpen(id) => {
                 let note = self.st.notes.iter().find(|n| n.id == id).or(self.st.toast.as_ref().map(|t| &t.note)).or(self.st.answer.as_ref().map(|a| &a.note)).filter(|n| n.id == id).cloned();
                 let drawn = self.st.drawn.get(&id).map(|d| d.hwnd);
+                if let Some(notify::Note { link: None, launch: Some(args), aumid, .. }) = note.as_ref().filter(|_| drawn.is_none() && !self.run.hands_off) {
+                    // Only its program knows what it is about. It forgets that along with the notification, so that one goes later.
+                    let app = self.st.sender(note.as_ref().unwrap());
+                    self.expect();
+                    self.close(false);
+                    self.st.notes.retain(|n| n.id != id);
+                    if self.st.toast.as_ref().is_some_and(|t| t.note.id == id) {
+                        self.st.toast = None;
+                    }
+                    self.dirty |= topic::NOTES;
+                    wins::let_forward();
+                    return jobs::click(&self.link, id, app, aumid.clone(), args.clone());
+                }
                 self.dismiss(id);
                 // The program knows which conversation it was about, as long as its window is there.
                 if let Some(h) = drawn {
@@ -483,7 +496,7 @@ impl App {
             }
             Act::CopyCode => {
                 if let Some(c) = self.st.code.clone() {
-                    if self.copy(&c.digits) {
+                    if self.run.hands_off || clipboard::write_secret(self.link_host(), &c.digits) {
                         self.st.code = Some(Code { copied: true, until: Instant::now() + Duration::from_millis(1800), ..c });
                         self.dirty |= topic::PILL;
                     }
@@ -788,6 +801,14 @@ impl App {
         self.dirty |= topic::TIMER;
         if self.panel() == Some(&What::Start) {
             self.close(true);
+        }
+    }
+    /// The program was told of the click. If it did nothing, at least its window comes forward.
+    pub fn clicked(&mut self, id: u32, app: &str, heard: bool) {
+        self.dismiss(id);
+        let front = wins::foreground();
+        if !heard || self.st.owner.get(&front).is_none_or(|o| o != app) {
+            self.show(app);
         }
     }
     pub fn dismiss(&mut self, id: u32) {

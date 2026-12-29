@@ -1,7 +1,32 @@
 //! What a notification says and shows, taken from its original text (XML).
 
+/// Without what is only a comment. Nothing changes where there is none.
+fn clean(xml: &str) -> std::borrow::Cow<'_, str> {
+    if !xml.contains("<!--") {
+        return xml.into();
+    }
+    let (mut out, mut rest) = (String::new(), xml);
+    while let Some(i) = rest.find("<!--") {
+        // Inside of a CDATA block it is text.
+        if rest[..i].rfind("<![CDATA[").is_some_and(|c| !rest[c..i].contains("]]>")) {
+            let end = rest[i..].find("]]>").map_or(rest.len(), |n| i + n);
+            out += &rest[..end];
+            rest = &rest[end..];
+            continue;
+        }
+        out += &rest[..i];
+        rest = rest[i..].find("-->").map_or("", |n| &rest[i + n + 3..]);
+    }
+    (out + rest).into()
+}
+/// `{title}`: the program gives the words apart from the text, and they are not in it.
+fn is_blank(words: &str) -> bool {
+    words.strip_prefix('{').and_then(|w| w.strip_suffix('}')).is_some_and(|w| !w.is_empty() && w.chars().all(|c| c.is_alphanumeric() || c == '_'))
+}
+
 /// The words in it, one entry for each piece of text that is not empty.
 pub fn lines(xml: &str) -> Vec<String> {
+    let xml = &*clean(xml);
     let mut out = vec![];
     // Buttons and fields come after the visible part.
     let mut rest = &xml[..xml.find("</visual").unwrap_or(xml.len())];
@@ -19,7 +44,7 @@ pub fn lines(xml: &str) -> Vec<String> {
             None => plain(&after[..n]).trim().to_string(),
         };
         rest = &after[n..];
-        if !words.is_empty() {
+        if !words.is_empty() && !is_blank(&words) {
             // However a file ends its lines, XML has only one way.
             out.push(words.replace("\r\n", "\n"));
         }
@@ -193,12 +218,22 @@ pub fn link(xml: &str) -> Option<String> {
     }
     attr(tag, "launch").filter(|l| is_link(l))
 }
+/// What the program that sent it wants to hear when it is clicked: which conversation it is, most of all.
+pub fn launch(xml: &str) -> Option<String> {
+    let rest = &xml[xml.find("<toast")? + 6..];
+    let tag = &rest[..end_of_tag(rest)?];
+    let ours = attr(tag, "activationType").is_none_or(|t| t.eq_ignore_ascii_case("foreground") || t.eq_ignore_ascii_case("background"));
+    attr(tag, "launch").filter(|l| ours && tag.starts_with(char::is_whitespace) && !l.is_empty())
+}
 /// `ms-settings:…` or `https://…`, but no file and nothing that starts a program by its path.
 fn is_link(s: &str) -> bool {
     let Some((scheme, _)) = s.split_once(':') else { return false };
     // One letter is a drive.
     let named = scheme.len() > 1 && scheme.starts_with(|c: char| c.is_ascii_alphabetic()) && scheme.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
-    named && !["file", "shell"].iter().any(|n| scheme.eq_ignore_ascii_case(n))
+    named
+        && !["file", "shell", "search", "search-ms", "ms-search", "ms-msdt", "ms-officecmd", "ms-cxh", "ms-cxh-full", "javascript", "vbscript", "data", "ldap"]
+            .iter()
+            .any(|n| scheme.eq_ignore_ascii_case(n))
 }
 
 fn attr(tag: &str, name: &str) -> Option<String> {
@@ -327,6 +362,24 @@ mod tests {
         assert_eq!(face(r#"<toast><image placement="hero" src="C:\a.png"/><image placement="appLogoOverride" hint-crop="circle" src="C:\b &amp; c.png"/></toast>"#), f(r"C:\b & c.png", true));
         assert_eq!(face("<image src='file:///C%3A%5CTemp%5Cz%C4%85b.png' placement = 'appLogoOverride'/>"), f(r"C:\Temp\ząb.png", false));
         assert_eq!(face(r#"<image id="1" placement="appLogoOverride" src="C:\Temp/x"/>"#), f(r"C:\Temp\x", false));
+    }
+    #[test]
+    fn comments_and_blanks_are_no_words() {
+        let f = |b: &str| lines(&format!("<toast><visual><binding>{b}</binding></visual></toast>"));
+        assert_eq!(f("<!-- <text>old</text> --><text>a</text><text>{title}</text><!-- open"), ["a"]);
+        assert_eq!(f("<text><![CDATA[a <!-- b]]></text><text>{a b}</text>"), ["a <!-- b", "{a b}"]);
+        for l in ["search-ms:query=x&crumb=location:\\\\pc\\x", "MS-MSDT:/id x", "javascript:x"] {
+            assert!(!is_link(l), "{l}");
+        }
+        assert!(is_link("ms-settings:printers"));
+    }
+    #[test]
+    fn finds_what_the_program_wants_to_hear() {
+        assert_eq!(launch(r#"<toast launch="type=click&amp;tag=12"><visual/></toast>"#).as_deref(), Some("type=click&tag=12"));
+        assert_eq!(launch(r#"<toast activationType="Background" launch="a"/>"#).as_deref(), Some("a"));
+        for x in ["", "<toast>", r#"<toast launch=""/>"#, r#"<toast activationType="protocol" launch="https://a.b"/>"#, r#"<toast><action launch="a"/></toast>"#] {
+            assert_eq!(launch(x), None, "{x}");
+        }
     }
     #[test]
     fn finds_where_a_click_leads() {
