@@ -13,9 +13,10 @@ Dọn code, làm sau khi phát hành 0.1.0. Người dùng không thấy gì đ�
 - Bảo vệ bảng tạm: mã hóa danh sách và ảnh trên ổ theo tài khoản Windows, và không nhớ chữ trông như mật khẩu hay khóa API (có công tắc). Danh sách cũ phải đọc được sau khi nâng cấp.
 - Địa danh Việt Nam sau sáp nhập trong phần chọn nơi xem thời tiết (`towns` ở `core/feeds.rs` và `shell/jobs.rs`). Dự báo lấy theo tọa độ nên không sai, chỉ tên nơi chưa ổn: Open-Meteo đã có tỉnh mới nhưng nhiều tên mất dấu ("Lam Dong", "Bac Ninh") và thiếu phường mới ("Tam Thắng", "Phường Sài Gòn").
   - Để sẵn trong Obar danh sách 34 tỉnh thành, 3.321 xã phường kèm tọa độ, ước chừng 100 KB. Nguồn: `ThangLeQuoc/vietnamese-provinces-database` (MIT; tên từ Cục Thống kê, ranh giới từ sapnhap.bando.com.vn). Tọa độ là điểm giữa ranh giới, tính một lần bằng script để trong repo. Ghi công trong `NOTICE.md`.
-  - Tìm trong danh sách này trước: gõ không dấu vẫn ra, không cần mạng. Tên cũ ("Thủ Đức", "Dĩ An") và nơi ngoài Việt Nam vẫn hỏi Open-Meteo.
-  - Sửa tên tỉnh Open-Meteo trả về cho đủ dấu, theo danh sách 34 tỉnh thành.
-  - Nơi đã lưu từ trước giữ tên cũ: khi nâng cấp thì sửa lại tên tỉnh, không đổi tọa độ.
+  - Tìm trong danh sách này trước: gõ không dấu vẫn ra, không cần mạng. Nơi ngoài Việt Nam vẫn hỏi Open-Meteo.
+  - Trong Việt Nam chỉ hiện tên mới, đủ dấu; không nơi nào còn hiện tên cũ. Gõ tên cũ (tỉnh, huyện, xã trước sáp nhập) vẫn tìm được, nhưng kết quả là xã phường và tỉnh mới. Nơi cũ nay chia thành nhiều xã phường thì liệt kê để chọn.
+  - Cần thêm bảng đổi tên cũ sang mới. Ứng viên: gói `vietnam-address-database` (ghi là MIT, 10.977 dòng mã cũ sang mới); chưa kiểm giấy phép và độ đúng, chưa rõ dung lượng thêm.
+  - Nơi đã lưu từ trước: khi nâng cấp thì đổi sang tên mới theo tọa độ, tọa độ giữ nguyên nên dự báo không đổi. Không chắc thì giữ tên và chỉ sửa tỉnh.
 - Soát lỗi Smooth vừa sửa, xem Obar có dính không rồi mới sửa. Ưu tiên:
   - Windows ghi ổ đĩa liên tục khi có thông báo.
   - Mất cài đặt, việc cần làm, bảng tạm khi app khác đang giữ file, hoặc khi một mục bị hỏng.
