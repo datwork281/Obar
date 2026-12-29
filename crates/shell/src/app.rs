@@ -338,9 +338,12 @@ impl App {
         let mut st = State::new(cfg, look);
         st.user = util::user_name();
         st.downloads_dir = util::downloads_dir();
-        st.todos = store::load(&file("todos.json"));
-        st.own = store::load(&file("events.json"));
-        st.stash = store::load(&file("stash.json"));
+        st.todos = store::load_list(&file("todos.json"));
+        st.own = store::load_list(&file("events.json"));
+        // Up to 0.1 the list was a file anybody could read.
+        let old = file("stash.json");
+        let sealed = file("stash.bin");
+        st.stash = smooth_platform::vault::load(if sealed.exists() { &sealed } else { &old });
         st.shifts = store::load(&file("lyrics.json"));
         st.used = store::load(&file("opened.json"));
         st.launched = store::load(&file("launched.json"));
@@ -447,7 +450,7 @@ impl App {
         }
         a.native_motion();
         a.tidy();
-        if a.st.stash.forget_codes() {
+        if a.st.stash.forget_codes() || file("stash.json").exists() {
             a.unsaved.stash = true;
             a.after(Tick::Save, 1000);
         }
@@ -473,6 +476,9 @@ impl App {
             a.at(t, now);
         }
         a.arrived();
+        if let Some(t) = &a.st.cfg.weather.town {
+            jobs::renew_town(&a.link, t);
+        }
         a.names();
         util::thread("clear-out", crate::install::clear_out);
         if !a.st.cfg.general.welcomed && !run.hands_off {
@@ -1512,6 +1518,11 @@ impl App {
                 }
                 self.show_weather();
             }
+            Msg::Renamed(was, new) => {
+                if st.cfg.weather.town.as_ref() == Some(&was) {
+                    self.set(|c| c.weather.town = Some(new));
+                }
+            }
             Msg::Towns(v) => {
                 st.towns = v;
                 self.dirty |= topic::VIEW;
@@ -2302,7 +2313,9 @@ impl App {
     }
     /// Have ready what a panel is going to show.
     fn prepare(&mut self, w: &What) {
-        self.st.mixer = false;
+        if matches!(w, What::Start | What::Quick(_)) {
+            self.st.night = util::night_light();
+        }
         let watch = matches!(w, What::Quick(Quick::Sound) | What::Stage);
         let _ = self.to.audio.send(audio::Cmd::Watch(watch));
         match w {
@@ -3140,7 +3153,11 @@ impl App {
             ok &= store::save(&file("events.json"), &st.own).is_ok();
         }
         if u.stash {
-            ok &= store::save(&file("stash.json"), &st.stash).is_ok();
+            let done = serde_json::to_vec(&st.stash).is_ok_and(|b| smooth_platform::vault::write(&file("stash.bin"), &b).is_ok());
+            if done {
+                let _ = std::fs::remove_file(file("stash.json"));
+            }
+            ok &= done;
         }
         if u.screen {
             ok &= store::save(&file("screen.json"), &st.screen).is_ok();

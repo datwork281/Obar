@@ -49,3 +49,10 @@ Of the last four the height of the lines and, where they are wide, the size have
 The names of the banner window of Windows in `crates/platform/res/banners.txt` come from TopNotify
 (https://github.com/SamsidParty/TopNotify), GPL-3.0. The numbers of the messages in `crates/platform/src/marks.rs` were
 looked up in ManagedShell (https://github.com/cairoshell/ManagedShell), Apache-2.0; no code was taken over.
+
+The places of Vietnam in `crates/core/res/places.txt` are made by `crates/core/res/makeplaces.py` from two sources, both under
+the MIT License:
+
+- vietnamese-provinces-database, Copyright (c) 2021 Thang Le Quoc (https://github.com/ThangLeQuoc/vietnamese-provinces-database):
+  names and centres of the provinces and communes since July 2025
+- vietnam-address-database by Quang Tam (https://github.com/quangtam/vietnam-address-database): the names from before

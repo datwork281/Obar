@@ -120,7 +120,8 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
                     }
                 }))
             };
-            let sorted = crate::views::start::sorted(st);
+            let list = crate::views::start::listing(st);
+            let sorted = &list.sorted;
             let own = st.apps.iter().position(|a| a.id == *id);
             // The way to remove it is below already, if Windows knows one.
             let more: Vec<_> = own.map_or(&[][..], |i| sorted.extras_of(i)).iter().map(|i| &st.apps[*i]).filter(|a| gone.is_empty() || !smooth_core::families::removes(&a.name)).take(8).collect();

@@ -27,6 +27,10 @@ pub struct Bluetooth {
     pub name: String,
     pub connected: bool,
     pub battery: Option<u8>,
+    /// Twelve digits, as in the names Windows gives to its parts.
+    pub address: String,
+    /// It plays sound, and those are the ones Windows can call and let go.
+    pub sound: bool,
 }
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Net {
@@ -46,6 +50,10 @@ pub struct Net {
     /// The network that could not be joined last time.
     pub failed: Option<String>,
     pub devices: Vec<Bluetooth>,
+    /// The device that is being called or let go now, by address.
+    pub turning: Option<String>,
+    /// The one that did not answer last time.
+    pub silent: Option<String>,
 }
 #[derive(Clone, Debug)]
 pub enum Cmd {
@@ -57,6 +65,10 @@ pub enum Cmd {
     Devices,
     WifiPower(bool),
     BluetoothPower(bool),
+    /// Call a device that plays sound, or let it go.
+    Link(String, bool),
+    /// See whether that has worked; so many looks are left.
+    Linked(String, bool, u8),
     Connect(String, Option<String>),
     /// See whether joining this network has worked; so many looks are left, and whether to forget on failure.
     Check(String, u8, bool),
@@ -284,6 +296,16 @@ fn profile_for(ssid: &str, password: &str, auth: DOT11_AUTH_ALGORITHM, cipher: D
     Some(format!("<?xml version=\"1.0\"?><WLANProfile xmlns=\"http://www.microsoft.com/networking/WLAN/profile/v1\"><name>{s}</name><SSIDConfig><SSID><name>{s}</name></SSID></SSIDConfig><connectionType>ESS</connectionType><connectionMode>{mode}</connectionMode><MSM><security><authEncryption><authentication>{auth_name}</authentication><encryption>{enc_name}</encryption><useOneX>false</useOneX></authEncryption>{key}</security></MSM></WLANProfile>"))
 }
 
+/// `Bluetooth#Bluetooth<this PC>-aa:bb:cc:dd:ee:ff` ends in the address of the device.
+fn address(id: &str) -> String {
+    let a: String = id.rsplit('-').next().unwrap_or("").chars().filter(|c| *c != ':').collect::<String>().to_uppercase();
+    if a.len() == 12 && a.chars().all(|c| c.is_ascii_hexdigit()) {
+        a
+    } else {
+        String::new()
+    }
+}
+
 fn paired() -> Vec<Bluetooth> {
     const CONNECTED: &HSTRING = h!("System.Devices.Aep.IsConnected");
     const BATTERY: &HSTRING = h!("{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2");
@@ -294,32 +316,44 @@ fn paired() -> Vec<Bluetooth> {
             .into_iter()
             .filter_map(|d| {
                 let on = d.Properties().ok()?.Lookup(CONNECTED).ok().and_then(|v| v.cast::<windows::Foundation::IReference<bool>>().ok()?.Value().ok()).unwrap_or(false);
-                Some(Bluetooth { name: d.Name().ok()?.to_string(), connected: on, battery: None })
+                let id = d.Id().map(|s| s.to_string()).unwrap_or_default();
+                Some(Bluetooth { name: d.Name().ok()?.to_string(), connected: on, address: address(&id), ..Default::default() })
             })
             .collect())
     };
     let mut out = ask(BluetoothDevice::GetDeviceSelectorFromPairingState(true)).unwrap_or_default();
+    // One device may show up in both lists, but two of the same model are two.
+    let classic = out.len();
     for d in ask(BluetoothLEDevice::GetDeviceSelectorFromPairingState(true)).unwrap_or_default() {
-        match out.iter_mut().find(|o| o.name == d.name) {
+        match out[..classic].iter_mut().find(|o| o.name == d.name) {
             Some(o) => o.connected |= d.connected,
             None => out.push(d),
         }
     }
+    let ends = crate::audio::bluetooth();
+    for d in out.iter_mut().filter(|d| !d.address.is_empty()) {
+        let mut mine = ends.iter().filter(|e| e.0.contains(&d.address)).peekable();
+        if mine.peek().is_some() {
+            // Headphones may be there and still belong to the phone.
+            (d.sound, d.connected) = (true, mine.any(|e| e.1));
+        }
+    }
     // Battery levels hang on a driver-level device with a similar name.
     if out.iter().any(|d| d.connected) {
-        let levels = || -> Result<Vec<(String, u8)>> {
+        let levels = || -> Result<Vec<(String, String, u8)>> {
             let props: windows_collections::IIterable<HSTRING> = vec![BATTERY.clone()].into();
             let all = DeviceInformation::FindAllAsyncWithKindAqsFilterAndAdditionalProperties(h!("System.Devices.DeviceInstanceId:~<\"BTH\""), &props, DeviceInformationKind::Device)?.join()?;
             Ok(all
                 .into_iter()
                 .filter_map(|d| {
                     let v = d.Properties().ok()?.Lookup(BATTERY).ok()?.cast::<windows::Foundation::IReference<u8>>().ok()?.Value().ok()?;
-                    Some((d.Name().ok()?.to_string(), v))
+                    Some((d.Id().ok()?.to_string().to_uppercase(), d.Name().ok()?.to_string(), v))
                 })
                 .collect())
         };
-        for (name, v) in levels().unwrap_or_default() {
-            if let Some(d) = out.iter_mut().find(|d| d.connected && name.starts_with(&d.name)) {
+        for (id, name, v) in levels().unwrap_or_default() {
+            let at = out.iter().position(|d| d.connected && !d.address.is_empty() && id.contains(&d.address)).or_else(|| out.iter().position(|d| d.connected && name.starts_with(&d.name)));
+            if let Some(d) = at.map(|i| &mut out[i]) {
                 d.battery = Some(v.min(100));
             }
         }
@@ -355,7 +389,7 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
         let mut cmd = Cmd::Refresh;
         loop {
             let scan = matches!(cmd, Cmd::Scan);
-            let devices = matches!(cmd, Cmd::Devices);
+            let devices = matches!(cmd, Cmd::Devices | Cmd::Link(..) | Cmd::Linked(..));
             match cmd {
                 Cmd::Scanned(until) => {
                     // An answer can arrive just after its timeout, even during another scan.
@@ -365,6 +399,24 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
                 }
                 Cmd::WifiPower(on) => power(RadioKind::WiFi, on),
                 Cmd::BluetoothPower(on) => power(RadioKind::Bluetooth, on),
+                Cmd::Link(to, on) => {
+                    net.silent = None;
+                    if crate::audio::link(&to, on) {
+                        later(&own, 1200, Cmd::Linked(to.clone(), on, 8));
+                        net.turning = Some(to);
+                    } else {
+                        net.silent = Some(to);
+                    }
+                }
+                Cmd::Linked(to, on, left) if net.turning.as_ref() == Some(&to) => {
+                    let done = paired().iter().any(|d| d.address == to && d.connected == on);
+                    if done || left == 0 {
+                        net.turning = None;
+                        net.silent = (!done).then_some(to);
+                    } else {
+                        later(&own, 1200, Cmd::Linked(to, on, left - 1));
+                    }
+                }
                 Cmd::Connect(ssid, pw) => {
                     net.failed = None;
                     match Wlan::open().and_then(|w| w.connect(&ssid, pw.as_deref())) {
@@ -436,6 +488,11 @@ fn later(tx: &Sender<Cmd>, ms: u64, c: Cmd) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn addresses() {
+        assert_eq!(address("Bluetooth#Bluetooth00:1a:7d:da:71:13-aa:bb:cc:dd:ee:0f"), "AABBCCDDEE0F");
+        assert_eq!(address("Bluetooth#something-else"), "");
+    }
     #[test]
     fn read_again_only_when_our_adapter_finishes_scanning() {
         let (tx, rx) = channel();

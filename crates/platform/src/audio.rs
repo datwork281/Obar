@@ -10,6 +10,7 @@ use windows::Win32::Devices::Properties::DEVPKEY_Device_FriendlyName;
 use windows::Win32::Foundation::PROPERTYKEY;
 use windows::Win32::Media::Audio::Endpoints::*;
 use windows::Win32::Media::Audio::*;
+use windows::Win32::Media::KernelStreaming::{IKsControl, KSIDENTIFIER, KSIDENTIFIER_0, KSIDENTIFIER_0_0};
 use windows::Win32::System::Com::*;
 
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -141,6 +142,48 @@ fn devices(e: &IMMDeviceEnumerator) -> Result<Vec<Device>> {
         }
         Ok(out)
     }
+}
+
+/// KSPROPSETID_BtAudio, with which Windows itself calls headphones.
+const CALLS: GUID = GUID::from_u128(0x7fa06c40_b8f6_4c7e_8556_e8c33a12e54d);
+
+/// The sound outputs over Bluetooth, also of devices that are away: what stands behind each, with the address of the device
+/// somewhere in its name, and whether sound can reach it.
+fn far(e: &IMMDeviceEnumerator) -> Result<Vec<(String, bool, IMMDevice)>> {
+    unsafe {
+        let c = e.EnumAudioEndpoints(eRender, DEVICE_STATE(DEVICE_STATE_ACTIVE.0 | DEVICE_STATE_UNPLUGGED.0))?;
+        let mut out = vec![];
+        for i in 0..c.GetCount()? {
+            let d = c.Item(i)?;
+            let behind = || -> Result<(String, IMMDevice)> {
+                let other = d.Activate::<IDeviceTopology>(CLSCTX_ALL, None)?.GetConnector(0)?.GetConnectedTo()?;
+                let id = take(other.cast::<IPart>()?.GetTopologyObject()?.GetDeviceId()?);
+                Ok((id.to_uppercase(), e.GetDevice(&HSTRING::from(&id))?))
+            };
+            if let Ok((id, dev)) = behind() {
+                if id.contains("BTH") {
+                    out.push((id, d.GetState()? == DEVICE_STATE_ACTIVE, dev));
+                }
+            }
+        }
+        Ok(out)
+    }
+}
+pub fn bluetooth() -> Vec<(String, bool)> {
+    enumerator().and_then(|e| far(&e)).unwrap_or_default().into_iter().map(|x| (x.0, x.1)).collect()
+}
+/// Call the headphones with this address, or let them go. Whether there was somebody to ask; what comes of it shows later.
+pub fn link(address: &str, on: bool) -> bool {
+    let all = enumerator().and_then(|e| far(&e)).unwrap_or_default();
+    let mut asked = false;
+    for (_, _, d) in all.iter().filter(|x| !address.is_empty() && x.0.contains(address)) {
+        // 0 calls, 1 lets go; reading the property (flag 1) is what does it.
+        let p = KSIDENTIFIER { Anonymous: KSIDENTIFIER_0 { Anonymous: KSIDENTIFIER_0_0 { Set: CALLS, Id: !on as u32, Flags: 1 } } };
+        let mut n = 0;
+        let r = unsafe { d.Activate::<IKsControl>(CLSCTX_ALL, None).and_then(|k| k.KsProperty(&p, size_of::<KSIDENTIFIER>() as u32, std::ptr::null_mut(), 0, &mut n)) };
+        asked |= r.is_ok();
+    }
+    asked
 }
 
 type Control = (IAudioSessionControl2, ISimpleAudioVolume, String);

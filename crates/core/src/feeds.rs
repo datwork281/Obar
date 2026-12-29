@@ -11,7 +11,8 @@ pub struct Town {
     pub lon: f64,
 }
 
-/// Open-Meteo's geocoding answer: every town of that name, so the user can pick.
+/// Open-Meteo's geocoding answer: every town of that name, so the user can pick. Vietnam is left out: there it still has the
+/// names from before July 2025, and `places` knows better.
 pub fn towns(json: &str) -> Vec<Town> {
     let v: Value = serde_json::from_str(json).unwrap_or_default();
     let s = |x: &Value, k: &str| x.get(k).and_then(Value::as_str).unwrap_or("").to_string();
@@ -19,6 +20,7 @@ pub fn towns(json: &str) -> Vec<Town> {
         .as_array()
         .into_iter()
         .flatten()
+        .filter(|t| t["country_code"].as_str() != Some("VN"))
         .filter_map(|t| {
             let region = [s(t, "admin1"), s(t, "country")].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(", ");
             Some(Town { name: s(t, "name"), region, lat: t["latitude"].as_f64()?, lon: t["longitude"].as_f64()? })
@@ -226,6 +228,7 @@ mod tests {
             r#"{"results":[{"name":"London","admin1":"England","country":"United Kingdom","latitude":51.5,"longitude":-0.1},{"name":"London","admin1":"Ontario","country":"Canada","latitude":42.9,"longitude":-81.2}]}"#,
         );
         assert_eq!(t[1].region, "Ontario, Canada");
+        assert!(towns(r#"{"results":[{"name":"Vinh","country_code":"VN","country":"Vietnam","latitude":18.6,"longitude":105.6}]}"#).is_empty());
         assert!(towns("{}").is_empty() && towns("x").is_empty());
     }
     #[test]

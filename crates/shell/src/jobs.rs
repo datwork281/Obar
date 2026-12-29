@@ -67,6 +67,8 @@ pub enum Msg {
     Files(String, Vec<os::files::Hit>),
     Weather(Option<feeds::Kept>),
     Towns(Vec<Town>),
+    /// The chosen town has another name now.
+    Renamed(Town, Town),
     /// The calendars that were asked for, what is in them, and those that could not be fetched; `None` before that was tried.
     Events(Vec<String>, Vec<Event>, Option<Vec<String>>),
     ImportStartLayout(String),
@@ -202,10 +204,8 @@ fn keep_picture(p: &Pixels, png: Option<&[u8]>, from: &str) -> Option<Copied> {
             std::fs::create_dir_all(&own).ok()?;
             let what = if shot { tr("Screenshot") } else { tr("Picture") };
             let path = own.join(format!("{what} {}.png", date::stamp(os::util::local_now())));
-            match png {
-                Some(b) => smooth_core::store::write_atomic(&path, b).ok()?,
-                None => os::image::save_png(&path, p).ok()?,
-            }
+            let made = if png.is_none() { Some(os::image::png(p).ok()?) } else { None };
+            os::vault::write(&path, png.or(made.as_deref())?).ok()?;
             path
         }
     };
@@ -404,8 +404,25 @@ pub fn towns(link: &Link, name: &str) {
     // It knows `zh`, but not `zh-tw`.
     let lang = smooth_core::i18n::language_code().split('-').next().unwrap_or("en");
     let url = format!("https://geocoding-api.open-meteo.com/v1/search?count=6&language={lang}&name={}", smooth_core::search::encode(name));
-    let link = link.clone();
-    thread("towns", move || link.send(Msg::Towns(os::web::get(&url).map(|j| feeds::towns(&j)).unwrap_or_default())));
+    let (link, name) = (link.clone(), name.to_string());
+    thread("towns", move || {
+        // Vietnam is in the program, so it is there at once and without a network.
+        let here = smooth_core::places::find(&name, 6);
+        if !here.is_empty() {
+            link.send(Msg::Towns(here.clone()));
+        }
+        let away = os::web::get(&url).map(|j| feeds::towns(&j)).unwrap_or_default();
+        link.send(Msg::Towns(here.into_iter().chain(away).collect()));
+    });
+}
+/// Give the place that was chosen the name it has today.
+pub fn renew_town(link: &Link, t: &Town) {
+    let (link, t) = (link.clone(), t.clone());
+    thread("town", move || {
+        if let Some(new) = smooth_core::places::renew(&t) {
+            link.send(Msg::Renamed(t, new));
+        }
+    });
 }
 /// Calendars from last year to next year; a calendar that cannot be fetched keeps its last copy. With `first` the copies
 /// are handed over before anything is fetched.

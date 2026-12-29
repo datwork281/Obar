@@ -425,11 +425,8 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Quick(Quick::Wifi)
         }
         "bluetooth" => What::Quick(Quick::Bluetooth),
-        "mixer" | "mixer-empty" => {
-            st.mixer = true;
-            if name == "mixer-empty" {
-                st.sound.sessions.clear();
-            }
+        "quick-wired" => {
+            (st.net.wireless, st.net.name) = (false, "Ethernet 2".into());
             What::Quick(Quick::Main)
         }
         "sound" => What::Quick(Quick::Sound),
@@ -958,7 +955,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         sessions: vec![ses(r"C:\Windows\explorer.exe", 0.8, false), ses(r"C:\Windows\notepad.exe", 0.4, true), ses("", 0.5, false)],
     };
     let wifi = |s: &str, signal, secure, known, connected| os::net::Wifi { ssid: s.into(), signal, secure, known, connected, profile: String::new() };
-    let bt = |n: &str, connected, battery| os::net::Bluetooth { name: n.into(), connected, battery };
+    let bt = |n: &str, connected, battery| os::net::Bluetooth { name: n.into(), connected, battery, sound: battery.is_some(), address: n.into() };
     st.net = os::net::Net {
         online: true,
         name: "Lighthouse".into(),
@@ -971,6 +968,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         blocked: false,
         failed: Some("Harbour Guest".into()),
         devices: vec![bt("Headphones", true, Some(80)), bt("Keyboard", false, None)],
+        ..Default::default()
     };
     st.wifi_ask = Some("Library".into());
     let keyboard = |id, short: &str, name: &str| os::layouts::Layout { id, short: short.into(), name: name.into() };

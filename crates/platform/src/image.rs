@@ -4,6 +4,7 @@ use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::Graphics::Imaging::*;
 use windows::Win32::System::Com::*;
+use windows::Win32::UI::Shell::SHCreateMemStream;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// Premultiplied BGRA.
@@ -99,6 +100,9 @@ fn copy_out(f: &IWICImagingFactory, src: &IWICBitmapSource, max: u32) -> Result<
 }
 /// Decode a picture file, scaled down so that its longer side is at most `max` (0: as it is).
 pub fn load(path: &str, max: u32) -> Result<Pixels> {
+    if let Some(b) = crate::vault::picture(path) {
+        return decode(&b, max);
+    }
     unsafe {
         let f = wic()?;
         let d = f.CreateDecoderFromFilename(&HSTRING::from(path), None, GENERIC_READ, WICDecodeMetadataCacheOnDemand)?;
@@ -126,13 +130,16 @@ pub fn decode(bytes: &[u8], max: u32) -> Result<Pixels> {
     }
 }
 pub fn save_png(path: &std::path::Path, p: &Pixels) -> Result<()> {
+    std::fs::write(path, png(p)?).map_err(Error::from)
+}
+/// The contents of a PNG file with this picture.
+pub fn png(p: &Pixels) -> Result<Vec<u8>> {
     unsafe {
         let f = wic()?;
         let bmp = f.CreateBitmapFromMemory(p.w, p.h, &GUID_WICPixelFormat32bppPBGRA, p.w * 4, &p.bgra)?;
         let c = f.CreateFormatConverter()?;
         c.Initialize(&bmp, &GUID_WICPixelFormat32bppBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom)?;
-        let s = f.CreateStream()?;
-        s.InitializeFromFilename(&HSTRING::from(path.as_os_str()), GENERIC_WRITE.0)?;
+        let s = SHCreateMemStream(None).ok_or(Error::from(E_FAIL))?;
         let e = f.CreateEncoder(&GUID_ContainerFormatPng, std::ptr::null())?;
         e.Initialize(&s, WICBitmapEncoderNoCache)?;
         let mut fr = None;
@@ -144,7 +151,14 @@ pub fn save_png(path: &std::path::Path, p: &Pixels) -> Result<()> {
         fr.SetPixelFormat(&mut fmt)?;
         fr.WriteSource(&c, std::ptr::null())?;
         fr.Commit()?;
-        e.Commit()
+        e.Commit()?;
+        let mut at = 0;
+        s.Seek(0, STREAM_SEEK_END, Some(&mut at))?;
+        s.Seek(0, STREAM_SEEK_SET, None)?;
+        let (mut out, mut got) = (vec![0u8; at as usize], 0);
+        s.Read(out.as_mut_ptr() as _, out.len() as u32, Some(&mut got)).ok()?;
+        out.truncate(got as usize);
+        Ok(out)
     }
 }
 

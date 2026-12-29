@@ -356,6 +356,9 @@ pub fn clear_out() {
     for f in ["claude.json", "antigravity.json", "google.bin", "spotify.bin"] {
         let _ = std::fs::remove_file(util::data_dir().join(f));
     }
+    let stash = util::data_dir().join("stash");
+    smooth_platform::vault::take_back(&stash, std::time::Duration::ZERO);
+    smooth_platform::vault::seal_old(&stash);
 }
 
 const FLAG: &str = "--claude-statusline";

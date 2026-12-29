@@ -9,20 +9,22 @@ use std::path::Path;
 /// replace with the next save, so a file that is busy is tried again, and one that is not proper
 /// text is copied to `.bad` first.
 pub fn read(path: &Path) -> Option<String> {
+    let b = read_bytes(path)?;
+    if let Some(b) = b.strip_prefix(&[0xff, 0xfe]) {
+        // What Notepad calls Unicode.
+        return Some(String::from_utf16_lossy(&b.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect::<Vec<_>>()));
+    }
+    let b = b.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&b);
+    if std::str::from_utf8(b).is_err() {
+        let _ = std::fs::copy(path, path.with_extension("bad"));
+    }
+    Some(String::from_utf8_lossy(b).into_owned())
+}
+pub fn read_bytes(path: &Path) -> Option<Vec<u8>> {
     for wait in [0, 50, 150, 400, 900] {
         std::thread::sleep(std::time::Duration::from_millis(wait));
         match std::fs::read(path) {
-            Ok(b) => {
-                if let Some(b) = b.strip_prefix(&[0xff, 0xfe]) {
-                    // What Notepad calls Unicode.
-                    return Some(String::from_utf16_lossy(&b.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect::<Vec<_>>()));
-                }
-                let b = b.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&b);
-                if std::str::from_utf8(b).is_err() {
-                    let _ = std::fs::copy(path, path.with_extension("bad"));
-                }
-                return Some(String::from_utf8_lossy(b).into_owned());
-            }
+            Ok(b) => return Some(b),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
             Err(_) => {}
         }
@@ -38,6 +40,21 @@ pub fn load<T: DeserializeOwned + Default>(path: &Path) -> T {
         let _ = std::fs::rename(path, path.with_extension("bad"));
         T::default()
     })
+}
+
+/// A list in which one damaged entry does not cost the others. If there is one, the file is kept as `.bad` too.
+pub fn load_list<T: DeserializeOwned>(path: &Path) -> Vec<T> {
+    let all: Vec<serde_json::Value> = load(path);
+    let n = all.len();
+    let good: Vec<T> = all.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect();
+    if good.len() < n {
+        let _ = std::fs::copy(path, path.with_extension("bad"));
+    }
+    good
+}
+/// The same for a list inside of something.
+pub fn good_ones<'de, T: DeserializeOwned, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<T>, D::Error> {
+    Ok(Vec::<serde_json::Value>::deserialize(d)?.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect())
 }
 
 pub fn save<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
@@ -174,6 +191,19 @@ pub fn forget(dir: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn one_damaged_entry_costs_only_itself() {
+        let dir = std::env::temp_dir().join(format!("smooth-list-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("todos.json");
+        std::fs::write(&p, r#"[{"title":"a","start":1},{"title":7},{"title":"b","start":2}]"#).unwrap();
+        let v: Vec<OwnEvent> = load_list(&p);
+        assert_eq!(v.iter().map(|e| e.title.as_str()).collect::<Vec<_>>(), ["a", "b"]);
+        assert!(p.with_extension("bad").exists());
+        let s: crate::stash::Stash = serde_json::from_str(r#"{"items":[{"id":1,"at":1,"pinned":false,"kind":{"Text":"x"}},{"id":2,"kind":"?"}],"next":2}"#).unwrap();
+        assert_eq!(s.items.len(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
     #[test]
     fn a_timer_goes_on() {
         let t = KeptTimer { total: 600, left: 90_000, at: 1000, paused: false, focus: true };

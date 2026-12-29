@@ -207,7 +207,7 @@ pub fn is_shot(program: &str, keys: Option<u64>) -> bool {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Stash {
-    #[serde(serialize_with = "lasting")]
+    #[serde(serialize_with = "lasting", deserialize_with = "crate::store::good_ones")]
     pub items: Vec<StashItem>,
     next: u64,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

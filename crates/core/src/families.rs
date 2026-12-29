@@ -138,6 +138,32 @@ pub fn sort(all: &[Entry<'_>], apart: impl Fn(Result<usize, &str>) -> bool) -> S
     out
 }
 
+/// One line of tiles in a list where the groups follow each other without a break.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Line {
+    /// The group that begins in a column.
+    pub heads: Vec<(usize, usize)>,
+    /// Group and place in it, column by column.
+    pub cells: Vec<(usize, usize)>,
+}
+/// Lay groups of these sizes out in lines of `across` tiles, one right after the other.
+pub fn flow(sizes: &[usize], across: usize) -> Vec<Line> {
+    let mut out: Vec<Line> = vec![];
+    for (g, n) in sizes.iter().enumerate() {
+        for i in 0..*n {
+            if out.last().is_none_or(|l| l.cells.len() >= across.max(1)) {
+                out.push(Line::default());
+            }
+            let line = out.last_mut().unwrap();
+            if i == 0 {
+                line.heads.push((line.cells.len(), g));
+            }
+            line.cells.push((g, i));
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -154,6 +180,16 @@ mod tests {
             .collect()
     }
 
+    #[test]
+    fn groups_follow_each_other() {
+        let l = flow(&[2, 1, 0, 4], 3);
+        assert_eq!(l.len(), 3);
+        assert_eq!(l[0], Line { heads: vec![(0, 0), (2, 1)], cells: vec![(0, 0), (0, 1), (1, 0)] });
+        assert_eq!(l[1], Line { heads: vec![(0, 3)], cells: vec![(3, 0), (3, 1), (3, 2)] });
+        assert_eq!(l[2], Line { heads: vec![], cells: vec![(3, 3)] });
+        assert!(flow(&[], 8).is_empty() && flow(&[0], 8).is_empty());
+        assert_eq!(flow(&[2], 0).len(), 2);
+    }
     #[test]
     fn extras_go_to_their_app() {
         let all = [

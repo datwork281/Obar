@@ -72,6 +72,9 @@ impl App {
         if !self.st.cfg.feeds.clipboard {
             return;
         }
+        if self.st.cfg.feeds.skip_secrets && matches!(&c.kind, StashKind::Text(t) if smooth_core::secrets::looks_secret(t)) {
+            return;
+        }
         let shot = c.picture.is_some_and(|p| p.shot);
         // Its editor copies after every stroke. Only the last version is worth keeping.
         let front = wins::foreground();
@@ -284,7 +287,7 @@ impl App {
         let clip = match k {
             StashKind::Text(t) | StashKind::Code { code: t, .. } => Some(clipboard::Clip::Text(t.clone())),
             StashKind::Files(f) => Some(f.iter().filter(|f| std::path::Path::new(f).exists()).cloned().collect::<Vec<_>>()).filter(|f| !f.is_empty()).map(clipboard::Clip::Files),
-            StashKind::Image(p) => std::fs::read(p).ok().map(clipboard::Clip::Png),
+            StashKind::Image(p) => smooth_platform::vault::read(std::path::Path::new(p)).map(clipboard::Clip::Png),
         };
         match clip {
             Some(c) => clipboard::write(self.link_host(), &c),
@@ -427,7 +430,7 @@ impl App {
         self.close(false);
         self.drop_shot();
         util::thread("edit", move || {
-            apps::draw_on(&path);
+            apps::draw_on(&smooth_platform::vault::lend(&path));
         });
     }
 

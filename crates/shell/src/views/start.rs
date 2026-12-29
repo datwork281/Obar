@@ -8,6 +8,8 @@ use smooth_core::config::StartIconSize;
 use smooth_core::families::{self, Entry, Row};
 use smooth_core::i18n::tr;
 use smooth_core::{rect, Rect};
+use std::hash::{Hash, Hasher};
+use std::rc::Rc;
 
 const PAD: f32 = 20.0;
 const SEARCH_H: f32 = 42.0;
@@ -221,13 +223,13 @@ fn searching(st: &State) -> bool {
     !st.draft(Field::Search).trim().is_empty()
 }
 
-const LETTER_H: f32 = 30.0;
+const LETTER_H: f32 = 24.0;
 
 pub fn suite_key(name: &str) -> String {
     format!("suite:{name}")
 }
 /// The app list as Start shows it: extras with their app, and programs of several apps in one tile.
-pub fn sorted(st: &State) -> families::Sorted {
+fn sort(st: &State) -> families::Sorted {
     let all: Vec<Entry<'_>> = st.apps.iter().map(|a| Entry { name: &a.name, folder: &a.folder, target: &a.target }).collect();
     let apart = &st.cfg.search.apart;
     families::sort(&all, |x| match x {
@@ -237,20 +239,45 @@ pub fn sorted(st: &State) -> families::Sorted {
 }
 /// The apps in the tile of a program.
 pub fn suite(st: &State, name: &str) -> Vec<String> {
-    let rows = sorted(st).rows;
-    rows.into_iter().find_map(|r| if let Row::Suite(n, v) = r { (n == name).then_some(v) } else { None }).unwrap_or_default().into_iter().map(|i| st.apps[i].id.clone()).collect()
+    let l = listing(st);
+    let v = l.sorted.rows.iter().find_map(|r| if let Row::Suite(n, v) = r { (n == name).then_some(v) } else { None });
+    v.into_iter().flatten().map(|i| st.apps[*i].id.clone()).collect()
 }
 
-/// Under the letter the name starts with, accents aside. Digits and signs come first, under `#`.
-fn by_letter(st: &State) -> Vec<(char, Vec<Row>)> {
+/// The list of apps as it stands in Start, worked out once for as long as the apps stay the same.
+pub struct Listing {
+    pub sorted: families::Sorted,
+    /// Under the letter the name starts with, accents aside. Digits and signs come first, under `#`.
+    letters: Vec<(char, Vec<Row>)>,
+}
+/// Everything the list depends on, as one number.
+fn mark(st: &State) -> u64 {
+    let mut h = std::hash::DefaultHasher::new();
+    for a in &st.apps {
+        (&a.id, &a.name, &a.folder, &a.target).hash(&mut h);
+    }
+    st.cfg.search.apart.hash(&mut h);
+    h.finish()
+}
+pub fn listing(st: &State) -> Rc<Listing> {
+    let now = mark(st);
+    if let Some((_, l)) = st.listing.borrow().as_ref().filter(|(was, _)| *was == now) {
+        return l.clone();
+    }
+    let sorted = sort(st);
+    let l = Rc::new(Listing { letters: by_letter(st, &sorted.rows), sorted });
+    *st.listing.borrow_mut() = Some((now, l.clone()));
+    l
+}
+fn by_letter(st: &State, rows: &[Row]) -> Vec<(char, Vec<Row>)> {
     let mut out: std::collections::BTreeMap<char, Vec<_>> = Default::default();
-    for r in sorted(st).rows {
-        let name = match &r {
+    for r in rows {
+        let name = match r {
             Row::App(i) => &st.apps[*i].name,
             Row::Suite(n, _) => n,
         };
         let first = name.trim().chars().next().map(smooth_core::search::fold).filter(|c| c.is_alphabetic()).unwrap_or('#');
-        out.entry(first.to_uppercase().next().unwrap_or(first)).or_default().push((smooth_core::search::folded(name), r));
+        out.entry(first.to_uppercase().next().unwrap_or(first)).or_default().push((smooth_core::search::folded(name), r.clone()));
     }
     // A suite stands where its name belongs, not where the first of its apps was.
     out.into_iter()
@@ -260,17 +287,24 @@ fn by_letter(st: &State) -> Vec<(char, Vec<Row>)> {
         })
         .collect()
 }
+fn lines(st: &State, l: &Listing) -> Vec<families::Line> {
+    families::flow(&l.letters.iter().map(|g| g.1.len()).collect::<Vec<_>>(), cols(st))
+}
+/// A line in which no letter begins needs no room for one.
+fn line_height(line: &families::Line, m: &Metrics) -> f32 {
+    m.tile_h + if line.heads.is_empty() { 0.0 } else { LETTER_H }
+}
 
 /// How far down the list the group of this letter begins.
 pub fn letter_at(st: &State, letter: char) -> Option<f32> {
-    let m = metrics(st);
-    let col_n = cols(st);
+    let (m, l) = (metrics(st), listing(st));
+    let g = l.letters.iter().position(|x| x.0 == letter)?;
     let mut y = recent_height(st) + 36.0;
-    for (l, rows) in by_letter(st) {
-        if l == letter {
+    for line in lines(st, &l) {
+        if line.heads.iter().any(|h| h.1 == g) {
             return Some(y);
         }
-        y += LETTER_H + rows.len().div_ceil(col_n) as f32 * m.tile_h;
+        y += line_height(&line, &m);
     }
     None
 }
@@ -285,12 +319,11 @@ fn recent_height(st: &State) -> f32 {
 const LETTERS_ACROSS: usize = 7;
 const LETTER_CELL: f32 = 48.0;
 fn body_total(st: &State) -> f32 {
-    let m = metrics(st);
-    let col_n = cols(st);
+    let (m, l) = (metrics(st), listing(st));
     if st.letters {
-        return 36.0 + by_letter(st).len().div_ceil(LETTERS_ACROSS) as f32 * LETTER_CELL + 8.0;
+        return 36.0 + l.letters.len().div_ceil(LETTERS_ACROSS) as f32 * LETTER_CELL + 8.0;
     }
-    recent_height(st) + if listed(st).is_empty() { 0.0 } else { 36.0 + by_letter(st).iter().map(|g| LETTER_H + g.1.len().div_ceil(col_n) as f32 * m.tile_h).sum::<f32>() } + 8.0
+    recent_height(st) + if listed(st).is_empty() { 0.0 } else { 36.0 + lines(st, &l).iter().map(|x| line_height(x, &m)).sum::<f32>() } + 8.0
 }
 
 /// The room the quick settings take under the apps.
@@ -339,8 +372,7 @@ pub fn draw(ui: &mut Ui) {
 }
 
 /// Minimal borderless header matching Smooth's native soft-pill aesthetic:
-/// pure filled search bar (+ Windows 11-style Phone Link collapse/expand toggle when a phone is connected)
-/// and native `ui.segments` `Pinned | Library` switcher.
+/// pure filled search bar (+ Windows 11-style Phone Link collapse/expand toggle when a phone is connected).
 fn draw_header(ui: &mut Ui, mut r: Rect) {
     let (st, c) = (ui.st, ui.c);
     let mut search_row = r.cut_top(SEARCH_H);
@@ -475,8 +507,7 @@ fn suite_tile(ui: &mut Ui, r: Rect, name: &str, apps: &[usize], m: &Metrics) {
 
 pub fn body(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
-    let m = metrics(st);
-    let col_n = cols(st);
+    let (m, l) = (metrics(st), listing(st));
     let mut a = ui.p.area();
     ui.out.follow = st.jump;
 
@@ -485,7 +516,7 @@ pub fn body(ui: &mut Ui) {
         let back = head.cut_right(90.0).inset(0.0, 4.0);
         ui.button(back, None, tr("Back"), Kind::Quiet, Act::Letters);
         ui.text(tr("Go to a letter"), head.inset(4.0, 0.0), 13.0, 600, c.dim);
-        for row in by_letter(st).chunks(LETTERS_ACROSS) {
+        for row in l.letters.chunks(LETTERS_ACROSS) {
             for ((letter, _), r) in row.iter().zip(a.cut_top(LETTER_CELL).columns(LETTERS_ACROSS, 8.0)) {
                 let r = r.inset(0.0, 4.0);
                 ui.p.fill(r, 11.0, c.card);
@@ -514,17 +545,20 @@ pub fn body(ui: &mut Ui) {
     if !listed(st).is_empty() {
         ui.text(tr("All apps"), a.cut_top(36.0).inset(4.0, 0.0), 13.0, 600, c.dim);
     }
-    for (letter, rows) in by_letter(st) {
-        let name = letter.to_string();
-        let head = a.cut_top(LETTER_H);
-        ui.text(&name, head.inset(6.0, 0.0), 13.0, 600, c.accent);
-        ui.spot(head, &name, 8.0, Act::Letters).tip = Some(tr("Go to a letter").into());
-        for row in rows.chunks(col_n) {
-            for (x, r) in row.iter().zip(a.cut_top(m.tile_h).columns(col_n, 0.0)) {
-                match x {
-                    Row::App(i) => tile(ui, r, &st.apps[*i].id, &m, false, None),
-                    Row::Suite(name, apps) => suite_tile(ui, r, name, apps, &m),
-                }
+    for line in lines(st, &l) {
+        if !line.heads.is_empty() {
+            let head = a.cut_top(LETTER_H).columns(cols(st), 0.0);
+            for (col, g) in &line.heads {
+                let name = l.letters[*g].0.to_string();
+                let r = head[*col];
+                ui.text(&name, r.inset(10.0, 0.0), 13.0, 600, c.accent);
+                ui.spot(r.inset(2.0, 0.0), &name, 8.0, Act::Letters).tip = Some(tr("Go to a letter").into());
+            }
+        }
+        for ((g, i), r) in line.cells.iter().zip(a.cut_top(m.tile_h).columns(cols(st), 0.0)) {
+            match &l.letters[*g].1[*i] {
+                Row::App(i) => tile(ui, r, &st.apps[*i].id, &m, false, None),
+                Row::Suite(name, apps) => suite_tile(ui, r, name, apps, &m),
             }
         }
     }
@@ -628,5 +662,36 @@ fn results(ui: &mut Ui, mut a: Rect) {
         ui.p.icon(*gl, r.cut_left(18.0), 14.0, if bad { c.bad } else { c.dim });
         r.cut_left(10.0);
         ui.text(l, r, 13.0, 400, if bad { c.bad } else { c.text });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn state(names: &[&str]) -> State {
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        st.apps = names.iter().map(|n| smooth_platform::apps::App { id: n.to_lowercase(), name: n.to_string(), ..Default::default() }).collect();
+        st
+    }
+    #[test]
+    fn the_list_is_worked_out_again_only_when_it_changes() {
+        let mut st = state(&["Paint", "Calculator"]);
+        let first = listing(&st);
+        assert!(Rc::ptr_eq(&first, &listing(&st)));
+        st.apps[0].name = "Zoom".into();
+        let second = listing(&st);
+        assert_eq!(second.letters.iter().map(|g| g.0).collect::<Vec<_>>(), ['C', 'Z']);
+        st.cfg.search.apart.push("zoom".into());
+        assert!(!Rc::ptr_eq(&second, &listing(&st)));
+    }
+    #[test]
+    fn a_letter_is_found_where_it_is_drawn() {
+        let st = state(&["Alpha", "Beta", "Gamma", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliet", "Kilo", "Lima"]);
+        // A to H share the first line of eight, with one line of letters above it.
+        assert_eq!((letter_at(&st, 'A'), letter_at(&st, 'F')), (Some(36.0), Some(36.0)));
+        assert_eq!(letter_at(&st, 'L'), Some(36.0 + LETTER_H + metrics(&st).tile_h));
+        assert_eq!(letter_at(&st, 'X'), None);
     }
 }

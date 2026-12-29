@@ -461,6 +461,8 @@ pub struct Feeds {
     pub browser_lyrics: bool,
     /// Read the text in copied pictures, to find them by it.
     pub read_pictures: bool,
+    /// Keep what looks like a password or a key out of the list.
+    pub skip_secrets: bool,
 }
 
 /// Settings that go back to how they came together: one page of the settings.
@@ -724,7 +726,7 @@ impl Default for Games {
 }
 impl Default for Feeds {
     fn default() -> Self {
-        Self { github: String::new(), calendars: vec![], clipboard: true, browser_lyrics: false, read_pictures: true }
+        Self { github: String::new(), calendars: vec![], clipboard: true, browser_lyrics: false, read_pictures: true, skip_secrets: true }
     }
 }
 
@@ -812,7 +814,7 @@ impl Config {
             }
             Part::Feeds => self.weather.units = new.weather.units,
             Part::Privacy => {
-                (self.feeds.clipboard, self.feeds.read_pictures) = (new.feeds.clipboard, new.feeds.read_pictures);
+                (self.feeds.clipboard, self.feeds.read_pictures, self.feeds.skip_secrets) = (new.feeds.clipboard, new.feeds.read_pictures, new.feeds.skip_secrets);
                 let (g, n) = (&mut self.general, new.general);
                 (g.private, g.online, g.updates) = (n.private, n.online, n.updates);
             }

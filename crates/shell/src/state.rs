@@ -324,10 +324,12 @@ pub enum Act {
     Wifi(bool),
     RefreshWifi,
     Bluetooth(bool),
+    /// Call the device with this address, or let it go.
+    BluetoothLink(String, bool),
+    NightLight(bool),
     Connect(String, bool),
     Disconnect,
     Output(String),
-    Mixer,
     Mute,
     MuteApp(String, bool),
     Mode(os::power::Mode),
@@ -574,6 +576,8 @@ pub struct State {
     pub downloads_dir: Option<String>,
 
     pub apps: Vec<os::apps::App>,
+    /// The apps as Start lists them, kept until they change.
+    pub listing: RefCell<Option<(u64, Rc<crate::views::start::Listing>)>>,
     pub wins: Vec<os::wins::Win>,
     /// Window → app id.
     pub owner: HashMap<isize, String>,
@@ -607,7 +611,8 @@ pub struct State {
     pub aura: Option<Rc<Bitmap>>,
     pub levels: [f32; os::audio::BANDS],
     pub sound: os::audio::Sound,
-    pub mixer: bool,
+    /// Whether the night light is on; `None` if Windows does not say.
+    pub night: Option<bool>,
     pub net: os::net::Net,
     pub battery: Option<os::power::Battery>,
     pub screens: Vec<os::power::Screen>,
@@ -845,7 +850,7 @@ impl State {
             aura: None,
             levels: Default::default(),
             sound: Default::default(),
-            mixer: false,
+            night: None,
             net: Default::default(),
             battery: None,
             screens: vec![],
@@ -877,6 +882,7 @@ impl State {
             weather_at: None,
             broken: vec![],
             towns: vec![],
+            listing: Default::default(),
             events: vec![],
             todo_show_done: false,
             selected_todo: None,

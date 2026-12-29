@@ -718,6 +718,7 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Privacy => {
             l.section(tr("What stays here"));
+            l.note(tr("The clipboard list and its pictures are encrypted. Only your Windows account can read them."));
             l.note(tr("There is no account and no tracking. Notes, clipboard and screen time live in one folder on this PC and are never sent anywhere."));
             l.note(tr("The names of your files, which ones you opened from the search, and which apps you start stay here too. Login codes are forgotten when Obar closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them."));
             l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
@@ -725,6 +726,7 @@ fn rows(l: &mut List, p: Page) {
                 l.toggle(tr("Read the text in copied pictures"), tr("To find them by their words. Stays on this computer. Vietnamese comes out with mistakes"), cfg.feeds.read_pictures, |c| {
                     c.feeds.read_pictures ^= true
                 });
+                l.toggle(tr("Leave out passwords and keys"), tr("What looks like one is not remembered, but you can paste it"), cfg.feeds.skip_secrets, |c| c.feeds.skip_secrets ^= true);
             }
             l.toggle(tr("Hide from screen sharing"), tr("You see the bar and the island, others do not. They are missing in your own screenshots too"), cfg.general.private, |c| {
                 c.general.private ^= true

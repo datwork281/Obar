@@ -548,6 +548,20 @@ impl App {
                 let _ = self.to.net.send(net::Cmd::BluetoothPower(on));
                 self.dirty |= topic::NET;
             }
+            Act::BluetoothLink(to, on) => {
+                self.st.net.silent = None;
+                self.st.net.turning = Some(to.clone());
+                let _ = self.to.net.send(net::Cmd::Link(to, on));
+                self.dirty |= topic::NET;
+            }
+            Act::NightLight(on) => {
+                if util::set_night_light(on) {
+                    self.st.night = Some(on);
+                    self.dirty |= topic::VIEW;
+                } else {
+                    self.act(Act::Url("ms-settings:nightlight".into()), at);
+                }
+            }
             Act::Connect(ssid, ask) => {
                 if ask {
                     self.st.drafts.insert(Field::WifiPassword, TextBox::default());
@@ -565,11 +579,6 @@ impl App {
             Act::Output(id) => {
                 self.st.sound.device.clone_from(&id);
                 let _ = self.to.audio.send(audio::Cmd::Device(id));
-                self.dirty |= topic::SOUND;
-            }
-            Act::Mixer => {
-                self.st.mixer ^= true;
-                let _ = self.to.audio.send(audio::Cmd::Watch(self.st.mixer));
                 self.dirty |= topic::SOUND;
             }
             Act::Mute => {
@@ -630,13 +639,13 @@ impl App {
                         // Our own panel should not be in the picture.
                         std::thread::sleep(Duration::from_millis(350));
                     }
-                    util::open(&u);
+                    util::open(&smooth_platform::vault::lend(&u));
                 });
             }
             Act::Reveal(p) => {
                 self.expect();
                 self.close(false);
-                util::thread("open", move || util::reveal(&p));
+                util::thread("open", move || util::reveal(&smooth_platform::vault::lend(&p)));
             }
             Act::Copy(t) => {
                 if self.copy(&t) {

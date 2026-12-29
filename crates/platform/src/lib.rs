@@ -31,6 +31,7 @@ pub mod taskbar;
 pub mod tray;
 pub mod under;
 pub mod util;
+pub mod vault;
 pub mod wallpaper;
 pub mod web;
 pub mod wins;
