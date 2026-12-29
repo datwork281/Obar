@@ -473,6 +473,21 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.undo = Some(crate::state::Undo { cfg: Some(Default::default()), ..Default::default() });
             What::Settings(Page::Look)
         }
+        // As many apps as a computer in use has, with a letter chosen.
+        "start-many" | "start-letter" | "start-drag" => {
+            for n in "Acrobat Reader,Audacity,Blender,Camera,Clock,Control Panel,Cursor,DaVinci Resolve,Discord,Docker Desktop,Event Viewer,Excel,File Explorer,Firefox,Get Help,GIMP,GitHub Desktop,HandBrake,Inkscape,Kdenlive,Krita,LibreOffice Writer,Maps,Media Player,Microsoft Edge,Microsoft Store,Notepad++,OBS Studio,Obsidian,OneDrive,OneNote,Outlook,Paint,Photos,Postman,PowerPoint,PowerShell,Python 3.13,Quick Assist,Registry Editor,Remote Desktop Connection,Settings,Snipping Tool,Sticky Notes,Steam,Task Manager,Terminal,Unity Hub,Visual Studio Code,Visual Studio Installer,VLC media player,Windows Security,WinRAR,Word,Xbox,Zalo,Zoom Workplace".split(',') {
+                st.apps.push(smooth_platform::apps::App { id: n.into(), name: n.into(), ..Default::default() });
+            }
+            if name == "start-drag" {
+                st.cfg.bar.start_pins = Some(["Discord", "Excel", "Paint", "Photos", "Word"].map(String::from).to_vec());
+                (st.dragging_start, st.drag_merge_app) = (Some("Paint".into()), Some("Word".into()));
+            }
+            if name == "start-letter" {
+                st.letter = Some('P');
+                st.jump = crate::views::start::letter_at(st, 'P');
+            }
+            What::Start
+        }
         "start-open" => {
             st.cfg.search.quick_open = true;
             What::Start
@@ -734,7 +749,7 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
         if let Some((r, h)) = out.body {
             p.clip(r);
             let mut up = 0.0;
-            if *w == What::Stage {
+            if matches!(w, What::Stage | What::Start) {
                 // Only to be asked, not to be seen.
                 p.clip(rect(r.x, r.y, 0.0, 0.0));
                 p.inner(rect(r.x, r.y, r.w, h), |p| {

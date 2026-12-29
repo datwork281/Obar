@@ -1375,12 +1375,16 @@ impl App {
                 st.icons.borrow_mut().remove(&id);
                 let start = st.cfg.bar.start_pins.clone().filter(|v| v.contains(&id));
                 let bar = Some(st.pins().to_vec()).filter(|v| v.contains(&id));
-                if start.is_some() || bar.is_some() {
+                let mut folders = st.cfg.bar.start_folders.clone();
+                folders.iter_mut().for_each(|f| f.apps.retain(|a| *a != id));
+                folders.retain(|f| !f.apps.is_empty());
+                if start.is_some() || bar.is_some() || folders != st.cfg.bar.start_folders {
                     let without = |v: Vec<String>| v.into_iter().filter(|p| *p != id).collect::<Vec<_>>();
                     let (start, bar) = (start.map(without), bar.map(without));
                     self.set(|c| {
                         c.bar.start_pins = start.or(c.bar.start_pins.take());
                         c.bar.pins = bar.or(c.bar.pins.take());
+                        c.bar.start_folders = folders;
                     });
                 }
                 self.windows();
@@ -1757,7 +1761,9 @@ impl App {
         let mend = |v: &[String]| smooth_core::tasks::mend(v, &st.shortcuts, &apps);
         let (bar, start) = (st.cfg.bar.pins.as_deref().map(mend), st.cfg.bar.start_pins.as_deref().map(mend));
         st.taskbar_pins = mend(&st.taskbar_pins);
-        self.set(|c| (c.bar.pins, c.bar.start_pins) = (bar, start));
+        let mut folders = st.cfg.bar.start_folders.clone();
+        folders.iter_mut().for_each(|f| f.apps = mend(&f.apps));
+        self.set(|c| (c.bar.pins, c.bar.start_pins, c.bar.start_folders) = (bar, start, folders));
     }
 
     /// Read the list of windows and match them with apps.
@@ -1989,7 +1995,7 @@ impl App {
                 self.st.drafts.insert(Field::Search, TextBox::default());
                 (self.st.results, self.st.selected) = (vec![], 0);
                 self.st.start_folder_adding = false;
-                (self.st.letters, self.st.jump) = (false, None);
+                (self.st.letters, self.st.jump, self.st.letter) = (false, None, None);
                 self.st.popup_folder = None;
                 self.set_field(Some(Field::Search));
                 self.refresh_apps();

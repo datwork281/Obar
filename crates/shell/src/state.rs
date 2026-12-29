@@ -723,6 +723,8 @@ pub struct State {
     pub start_folder_adding: bool,
     /// The letters are shown in place of the list of apps.
     pub letters: bool,
+    /// The letter the list has got to. It is lit among the letters at the side.
+    pub letter: Option<char>,
     /// How far down the list the chosen letter is.
     pub jump: Option<f32>,
     /// Folder index currently being renamed inline inside `FolderPop`.
@@ -932,6 +934,7 @@ impl State {
             start_folder_renaming: None,
             popup_folder: None,
             letters: false,
+            letter: None,
             jump: None,
             dragging_start: None,
             drag_over_folder: None,

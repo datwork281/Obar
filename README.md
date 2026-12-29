@@ -100,7 +100,8 @@ Bấm vào Island để mở bảng chính, hoặc nhà hát khi đang có nhạ
 
 ### Start và tìm kiếm
 
-- Ứng dụng xếp theo chữ cái, kèm mục mở gần đây. Mục gỡ cài đặt, trợ giúp nằm trong menu chuột phải của ứng dụng.
+- Ghim ứng dụng hay dùng lên đầu, kéo để xếp lại hoặc gom thành thư mục.
+- Ứng dụng xếp theo chữ cái trong một lưới đều, bấm chữ ở cột bên phải để nhảy tới. Kèm mục mở gần đây. Mục gỡ cài đặt, trợ giúp nằm trong menu chuột phải của ứng dụng.
 - Cài đặt nhanh nằm ngay trong Start: Mạng, Wi-Fi, Bluetooth, Âm thanh, độ sáng và âm lượng có phần trăm. Bình thường chỉ hiện một hàng, bấm mũi tên để mở đủ.
 - Tìm ứng dụng, tệp, cài đặt và web. Dòng đầu cho biết Enter sẽ làm gì. Gõ `%appdata%` hay `tải xuống` để mở thư mục.
 - Tìm tệp trên mọi ổ đĩa. Tệp hay mở lên đầu, rồi tới tệp mới sửa. Gõ `downloads\báo cáo` để chỉ tìm trong thư mục đó. Danh sách tên tệp chỉ nằm trên máy bạn.

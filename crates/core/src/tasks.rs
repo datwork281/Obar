@@ -154,6 +154,14 @@ pub struct Shortcut {
     pub file: String,
 }
 
+/// The same program in another version. Some setups put the version in the folder, and Windows makes the name from it.
+fn other_version<'a>(pin: &str, apps: &[(&'a str, &str)]) -> Option<&'a str> {
+    let plain = |s: &str| s.to_lowercase().split(['.', '\\']).filter(|p| p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit())).collect::<Vec<_>>().join(".");
+    let want = plain(pin);
+    let mut same = apps.iter().map(|a| a.0).filter(|id| id.contains(':') && plain(id) == want);
+    same.next().filter(|_| pin.contains(':') && want.len() < pin.len() && same.next().is_none())
+}
+
 /// The pins, with those that cannot be started exchanged for the app they stand for. That is a helper pinned
 /// from its window, or a name that only the shortcut on the taskbar uses. If the program is in no list of apps, it
 /// goes by its path, and if there is more to it than the program, by the shortcut. A pin that nobody recognises
@@ -168,6 +176,7 @@ pub fn mend(pins: &[String], shortcuts: &[Shortcut], apps: &[(&str, &str)]) -> V
         let id = match app {
             Some(i) => apps[i].0,
             None if known || apps.is_empty() => p,
+            None if other_version(p, apps).is_some() => other_version(p, apps).unwrap_or(p),
             None if exe.is_empty() => shortcut.map_or(p, |s| &s.file),
             None => exe,
         };
@@ -194,6 +203,16 @@ mod tests {
     }
     fn ids(t: &[Task]) -> String {
         t.iter().map(|t| t.id.as_str()).collect()
+    }
+    #[test]
+    fn a_pin_outlives_an_update() {
+        let pin = s(&["c:.users.me.capcut.apps.10.1.0.4336.capcut.exe"]);
+        let new = ("c:.users.me.capcut.apps.10.2.0.5000.capcut.exe", "");
+        assert_eq!(mend(&pin, &[], &[new, ("Paint", "")]), s(&[new.0]));
+        // Two versions side by side: nobody knows which one is meant.
+        let other = ("c:.users.me.capcut.apps.9.capcut.exe", "");
+        assert_eq!(mend(&pin, &[], &[new, other]), pin);
+        assert_eq!(mend(&s(&["steam:10"]), &[], &[("steam:20", "")]), s(&["steam:10"]));
     }
     #[test]
     fn closing_filtered_windows_preserves_the_selection() {

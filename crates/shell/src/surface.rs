@@ -232,6 +232,8 @@ impl Body {
             self.sprites.insert(s.key.clone(), (s.clone(), holder, l));
         }
         let out = cx.motion.popover();
+        // With none left the page paints them itself again, in the same place.
+        let animate = animate && !list.is_empty();
         for (_, (_, holder, l)) in old {
             if animate && !out.is_zero() {
                 zoom(&l.visual, None, 0.55, out)?;
@@ -963,6 +965,10 @@ impl Page {
             Some((r, b)) => b.show(cx, w, r),
             None => Ok(()),
         }
+    }
+    /// How far the scrolled part is down, and how far it can go.
+    pub fn scrolled(&self) -> Option<(f32, f32)> {
+        self.body.as_ref().map(|b| (b.scroll, b.limit()))
     }
     /// Returns whether there was anything to scroll. The pointer may be anywhere on the page.
     pub fn scroll(&mut self, cx: &Cx, w: &What, by: f32) -> Result<bool> {

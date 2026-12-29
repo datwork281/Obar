@@ -185,7 +185,6 @@ pub enum Drawn {
         merging: bool,
     },
     /// Full Start folder squircle tile rendered as an animated GPU sprite so folder reordering glides smoothly.
-    #[allow(dead_code)]
     StartFolder {
         name: String,
         icons: Vec<Option<Rc<Bitmap>>>,
@@ -591,7 +590,7 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
                 }
             }
             let label_y = icon_r.bottom() + 10.0;
-            let label_h = (q.bottom() - label_y - 2.0).max(32.0);
+            let label_h = q.bottom() - label_y - 2.0;
             let label_txt = if *merging { format!("+ {}", smooth_core::i18n::tr("Folder")) } else { name.clone() };
             let label_col = if *merging {
                 c.accent
@@ -600,7 +599,7 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
             } else {
                 c.text
             };
-            p.text(&label_txt, rect(q.x + 2.0, label_y, q.w - 4.0, label_h), TextStyle { size: *font, weight: if *merging { 600 } else { 400 }, align: Align::Center, color: label_col, wrap: true });
+            name_under(p, &label_txt, rect(q.x, label_y, q.w, label_h), *font, if *merging { 600 } else { 400 }, label_col);
         }
         Drawn::StartFolder { name, icons, names, folder_box, mini, font, lifted, targeted } => {
             let q = r.inset(3.0, 3.0);
@@ -630,10 +629,15 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
                 }
             }
             let label_y = box_r.bottom() + 6.0;
-            let label_h = (q.bottom() - label_y - 2.0).max(32.0);
-            p.text(name, rect(q.x + 2.0, label_y, q.w - 4.0, label_h), TextStyle { size: *font, weight: 500, align: Align::Center, color: if *lifted { c.faint } else { c.text }, wrap: true });
+            let label_h = q.bottom() - label_y - 2.0;
+            name_under(p, name, rect(q.x, label_y, q.w, label_h), *font, 400, if *lifted { c.faint } else { c.text });
         }
     }
+}
+
+/// The name under a tile: two lines where there is room for them, otherwise one that ends in dots.
+pub fn name_under(p: &Painter, s: &str, r: Rect, size: f32, weight: u16, color: Color) {
+    p.text(s, r, TextStyle { size, weight, align: Align::Center, color, wrap: r.h >= 30.0 });
 }
 
 /// `1,5 GB` style, short.

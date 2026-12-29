@@ -3,7 +3,6 @@ use super::bar;
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
-use smooth_compose::Align;
 use smooth_core::config::StartIconSize;
 use smooth_core::families::{self, Entry, Row};
 use smooth_core::i18n::tr;
@@ -24,6 +23,9 @@ const LINE: f32 = 34.0;
 /// The name of a part of the results.
 const HEAD: f32 = 22.0;
 
+/// The letters at the side of the list.
+const RAIL: f32 = 26.0;
+
 struct Metrics {
     tile_w: f32,
     tile_h: f32,
@@ -34,9 +36,9 @@ struct Metrics {
 }
 fn metrics(st: &State) -> Metrics {
     match st.cfg.search.start_icon_size {
-        StartIconSize::Compact => Metrics { tile_w: 80.0, tile_h: 92.0, icon: 32.0, folder_box: 42.0, mini: 15.0, font: 11.0 },
-        StartIconSize::Normal => Metrics { tile_w: 90.0, tile_h: 102.0, icon: 40.0, folder_box: 48.0, mini: 18.0, font: 11.5 },
-        StartIconSize::Large => Metrics { tile_w: 104.0, tile_h: 116.0, icon: 48.0, folder_box: 56.0, mini: 22.0, font: 12.0 },
+        StartIconSize::Compact => Metrics { tile_w: 80.0, tile_h: 82.0, icon: 32.0, folder_box: 40.0, mini: 14.0, font: 11.0 },
+        StartIconSize::Normal => Metrics { tile_w: 90.0, tile_h: 92.0, icon: 40.0, folder_box: 48.0, mini: 18.0, font: 11.5 },
+        StartIconSize::Large => Metrics { tile_w: 104.0, tile_h: 102.0, icon: 48.0, folder_box: 56.0, mini: 22.0, font: 12.0 },
     }
 }
 /// Whether the separate floating Phone Link companion panel should slide out beside Start.
@@ -48,7 +50,7 @@ fn cols(st: &State) -> usize {
 }
 fn panel_width(st: &State, ctx: Ctx) -> f32 {
     let m = metrics(st);
-    (cols(st) as f32 * m.tile_w + PAD * 2.0 + 8.0).max(if st.cfg.search.quick_in_start { 760.0 } else { 640.0 }).min(ctx.w - 32.0)
+    (cols(st) as f32 * m.tile_w + PAD * 2.0 + 8.0 + RAIL).max(if st.cfg.search.quick_in_start { 760.0 } else { 640.0 }).min(ctx.w - 32.0)
 }
 
 fn header_h(_st: &State) -> f32 {
@@ -82,6 +84,10 @@ pub fn pinned(st: &State) -> Vec<String> {
         v.retain(|id| !st.cfg.bar.start_folders.iter().any(|f| f.apps.iter().any(|a| same_app(st, a, id))));
     }
     v
+}
+/// Whether an app is pinned in Start, by itself or in a folder.
+pub fn in_start(st: &State, id: &str) -> bool {
+    pinned(st).iter().any(|p| same_app(st, p, id)) || st.cfg.bar.start_folders.iter().any(|f| f.apps.iter().any(|a| same_app(st, a, id)))
 }
 
 fn listed(st: &State) -> &[smooth_platform::apps::App] {
@@ -223,8 +229,6 @@ fn searching(st: &State) -> bool {
     !st.draft(Field::Search).trim().is_empty()
 }
 
-const LETTER_H: f32 = 24.0;
-
 pub fn suite_key(name: &str) -> String {
     format!("suite:{name}")
 }
@@ -249,6 +253,11 @@ pub struct Listing {
     pub sorted: families::Sorted,
     /// Under the letter the name starts with, accents aside. Digits and signs come first, under `#`.
     letters: Vec<(char, Vec<Row>)>,
+}
+impl Listing {
+    fn sizes(&self) -> Vec<usize> {
+        self.letters.iter().map(|g| g.1.len()).collect()
+    }
 }
 /// Everything the list depends on, as one number.
 fn mark(st: &State) -> u64 {
@@ -287,26 +296,39 @@ fn by_letter(st: &State, rows: &[Row]) -> Vec<(char, Vec<Row>)> {
         })
         .collect()
 }
-fn lines(st: &State, l: &Listing) -> Vec<families::Line> {
-    families::flow(&l.letters.iter().map(|g| g.1.len()).collect::<Vec<_>>(), cols(st))
+/// Where the first row of all apps begins.
+fn apps_top(st: &State) -> f32 {
+    pins_height(st) + recent_height(st) + HEADING
 }
-/// A line in which no letter begins needs no room for one.
-fn line_height(line: &families::Line, m: &Metrics) -> f32 {
-    m.tile_h + if line.heads.is_empty() { 0.0 } else { LETTER_H }
-}
-
-/// How far down the list the group of this letter begins.
+/// How far down the list the row is in which this letter begins.
 pub fn letter_at(st: &State, letter: char) -> Option<f32> {
-    let (m, l) = (metrics(st), listing(st));
+    let l = listing(st);
     let g = l.letters.iter().position(|x| x.0 == letter)?;
-    let mut y = recent_height(st) + 36.0;
-    for line in lines(st, &l) {
-        if line.heads.iter().any(|h| h.1 == g) {
-            return Some(y);
-        }
-        y += line_height(&line, &m);
+    Some(apps_top(st) + families::row_of(&l.sizes(), cols(st), g) as f32 * metrics(st).tile_h)
+}
+/// The letter at the top of what is seen when the list is scrolled this far; none above the list of all apps.
+pub fn letter_seen(st: &State, scroll: f32, limit: f32) -> Option<char> {
+    let l = listing(st);
+    let down = scroll - apps_top(st) + HEADING;
+    if down < 0.0 || l.letters.is_empty() {
+        return None;
     }
-    None
+    if scroll >= limit - 1.0 {
+        return l.letters.last().map(|x| x.0);
+    }
+    // A row counts until more than half of it is gone.
+    let row = ((down - HEADING) / metrics(st).tile_h).round().max(0.0) as usize;
+    families::group_in(&l.sizes(), cols(st), row).map(|g| l.letters[g].0)
+}
+/// Folders and apps that are pinned.
+fn pins_count(st: &State) -> usize {
+    st.cfg.bar.start_folders.len() + pinned(st).len()
+}
+fn pins_height(st: &State) -> f32 {
+    match pins_count(st) {
+        0 => 0.0,
+        n => HEADING + n.div_ceil(cols(st)) as f32 * metrics(st).tile_h,
+    }
 }
 fn recent_height(st: &State) -> f32 {
     if recent(st) > 0 {
@@ -316,6 +338,8 @@ fn recent_height(st: &State) -> f32 {
     }
 }
 
+/// The name of a part of the list.
+const HEADING: f32 = 36.0;
 const LETTERS_ACROSS: usize = 7;
 const LETTER_CELL: f32 = 48.0;
 fn body_total(st: &State) -> f32 {
@@ -323,7 +347,8 @@ fn body_total(st: &State) -> f32 {
     if st.letters {
         return 36.0 + l.letters.len().div_ceil(LETTERS_ACROSS) as f32 * LETTER_CELL + 8.0;
     }
-    recent_height(st) + if listed(st).is_empty() { 0.0 } else { 36.0 + lines(st, &l).iter().map(|x| line_height(x, &m)).sum::<f32>() } + 8.0
+    let rows = l.sizes().iter().sum::<usize>().div_ceil(cols(st)) as f32;
+    pins_height(st) + recent_height(st) + if listed(st).is_empty() { 0.0 } else { HEADING + rows * m.tile_h } + 8.0
 }
 
 /// The room the quick settings take under the apps.
@@ -367,8 +392,31 @@ pub fn draw(ui: &mut Ui) {
         super::quick::in_start(ui, a.cut_bottom(super::quick::in_start_height(st, ui.ctx)));
         a.cut_bottom(12.0);
     }
+    let side = a.cut_right(RAIL);
+    if !st.letters {
+        rail(ui, side);
+    }
     ui.out.body = Some((a, body_total(st)));
     draw_footer(ui, foot);
+}
+
+/// The letters from top to bottom: one click to the part of the list that begins with it.
+fn rail(ui: &mut Ui, r: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let l = listing(st);
+    let h = (r.h / l.letters.len().max(1) as f32).min(22.0);
+    let size = (h * 0.72).clamp(8.5, 11.5);
+    let mut r = rect(r.x + 4.0, r.y + (r.h - h * l.letters.len() as f32) / 2.0, r.w - 4.0, r.h);
+    for (letter, _) in &l.letters {
+        let at = r.cut_top(h);
+        let on = st.letter == Some(*letter);
+        if on {
+            ui.p.fill(at.center(20.0, h.min(20.0)), 7.0, c.accent.alpha(0.20));
+        }
+        let name = letter.to_string();
+        ui.center(&name, at, size, 600, if on { c.accent } else { c.dim });
+        ui.spot(at, &name, 7.0, Act::Letter(*letter));
+    }
 }
 
 /// Minimal borderless header matching Smooth's native soft-pill aesthetic:
@@ -421,10 +469,17 @@ pub fn draw_popup_tile(ui: &mut Ui, r: Rect, id: &str, draggable: bool) {
     tile(ui, r, id, &m, draggable, if draggable { Some("pop") } else { None });
 }
 
+/// The name of a tile to show next to the pointer, if it does not fit under the tile.
+fn whole_name(ui: &Ui, name: &str, m: &Metrics) -> Option<String> {
+    (ui.p.measure(name, m.font, 400) > m.tile_w - 6.0).then(|| name.to_string())
+}
+
 fn tile(ui: &mut Ui, r: Rect, id: &str, m: &Metrics, draggable: bool, sprite_ns: Option<&str>) {
     let name = ui.st.app_name(id);
     let q = r.inset(3.0, 3.0);
+    let tip = whole_name(ui, &name, m);
     let s = ui.spot(q, &name, 16.0, Act::Launch(id.into()));
+    s.tip = tip;
     s.alt = Act::Open(What::Menu(Menu::StartApp(id.into())));
     if draggable {
         s.drag = Some(id.into());
@@ -469,7 +524,7 @@ fn tile(ui: &mut Ui, r: Rect, id: &str, m: &Metrics, draggable: bool, sprite_ns:
         }
     }
     let label_y = icon_r.bottom() + 10.0;
-    let label_h = (q.bottom() - label_y - 2.0).max(32.0);
+    let label_h = q.bottom() - label_y - 2.0;
     let label_txt = if merging { format!("+ {}", tr("Folder")) } else { name };
     let label_col = if merging {
         ui.c.accent
@@ -478,18 +533,63 @@ fn tile(ui: &mut Ui, r: Rect, id: &str, m: &Metrics, draggable: bool, sprite_ns:
     } else {
         ui.c.text
     };
-    ui.p.text(
-        &label_txt,
-        rect(q.x + 2.0, label_y, q.w - 4.0, label_h),
-        smooth_compose::TextStyle { size: m.font, weight: if merging { 600 } else { 400 }, align: Align::Center, color: label_col, wrap: true },
-    );
+    name_under(ui.p, &label_txt, rect(q.x, label_y, q.w, label_h), m.font, if merging { 600 } else { 400 }, label_col);
+}
+
+/// A folder of pinned apps.
+fn folder_tile(ui: &mut Ui, r: Rect, idx: usize, m: &Metrics, live: bool) {
+    let st = ui.st;
+    let f = &st.cfg.bar.start_folders[idx];
+    let key = format!("folder:{idx}");
+    let tip = whole_name(ui, &f.name, m);
+    let s = ui.spot(r.inset(3.0, 3.0), &f.name, 16.0, Act::Open(What::Menu(Menu::FolderPop(idx))));
+    s.alt = Act::Open(What::Menu(Menu::StartFolder(idx)));
+    s.tip = tip;
+    s.drag = Some(key.clone());
+    let first = || f.apps.iter().take(4);
+    let draw = Drawn::StartFolder {
+        name: f.name.clone(),
+        icons: first().map(|id| st.icon(st.cfg.bar.icons.get(id).unwrap_or(id))).collect(),
+        names: first().map(|id| st.app_name(id)).collect(),
+        folder_box: m.folder_box,
+        mini: m.mini,
+        font: m.font,
+        lifted: st.dragging_start.as_deref() == Some(&key),
+        targeted: st.drag_over_folder == Some(idx),
+    };
+    if live {
+        ui.out.sprites.push(Sprite { key: format!("start:{key}"), r, draw, magnify: false });
+    } else {
+        draw_sprite(ui.p, &ui.c, &draw, r);
+    }
+}
+/// What is pinned: the folders, then the apps. Only while one of them is dragged do they glide.
+fn shelf(ui: &mut Ui, a: &mut Rect, m: &Metrics) {
+    let (st, c) = (ui.st, ui.c);
+    if pins_count(st) == 0 {
+        return;
+    }
+    ui.text(tr("Pinned"), a.cut_top(HEADING).inset(4.0, 0.0), 13.0, 600, c.dim);
+    let live = st.dragging_start.is_some();
+    let (folders, apps) = (st.cfg.bar.start_folders.len(), pinned(st));
+    let all: Vec<usize> = (0..folders + apps.len()).collect();
+    for row in all.chunks(cols(st)) {
+        for (i, r) in row.iter().zip(a.cut_top(m.tile_h).columns(cols(st), 0.0)) {
+            match i.checked_sub(folders) {
+                None => folder_tile(ui, r, *i, m, live),
+                Some(i) => tile(ui, r, &apps[i], m, true, live.then_some("start")),
+            }
+        }
+    }
 }
 
 /// Several apps of one program: up to four of their icons on a small card.
 fn suite_tile(ui: &mut Ui, r: Rect, name: &str, apps: &[usize], m: &Metrics) {
     let (st, c) = (ui.st, ui.c);
     let q = r.inset(3.0, 3.0);
+    let tip = whole_name(ui, name, m);
     let s = ui.spot(q, name, 16.0, Act::Open(What::Menu(Menu::SuitePop(name.into()))));
+    s.tip = tip;
     s.alt = Act::Open(What::Menu(Menu::StartSuite(name.into())));
     let card = rect(q.cx() - m.folder_box / 2.0, q.y + 8.0 - (m.folder_box - m.icon) / 2.0, m.folder_box, m.folder_box);
     ui.p.fill(card, (m.folder_box * 0.28).round(), c.raised);
@@ -501,8 +601,7 @@ fn suite_tile(ui: &mut Ui, r: Rect, name: &str, apps: &[usize], m: &Metrics) {
         ui.picture_rounded(&IconRef::App(key.clone()), at, (m.mini * 0.24).round());
     }
     let label_y = q.y + 8.0 + m.icon + 10.0;
-    let label = rect(q.x + 2.0, label_y, q.w - 4.0, (q.bottom() - label_y - 2.0).max(32.0));
-    ui.p.text(name, label, smooth_compose::TextStyle { size: m.font, weight: 400, align: Align::Center, color: c.text, wrap: true });
+    name_under(ui.p, name, rect(q.x, label_y, q.w, q.bottom() - label_y - 2.0), m.font, 400, c.text);
 }
 
 pub fn body(ui: &mut Ui) {
@@ -528,6 +627,7 @@ pub fn body(ui: &mut Ui) {
         return;
     }
 
+    shelf(ui, &mut a, &m);
     if recent(st) > 0 {
         ui.text(tr("Recent"), a.cut_top(36.0).inset(4.0, 0.0), 13.0, 600, c.dim);
         for row in st.recent[..recent(st)].chunks(2) {
@@ -543,20 +643,21 @@ pub fn body(ui: &mut Ui) {
         }
     }
     if !listed(st).is_empty() {
-        ui.text(tr("All apps"), a.cut_top(36.0).inset(4.0, 0.0), 13.0, 600, c.dim);
+        let head = a.cut_top(HEADING);
+        ui.text(tr("All apps"), head.inset(4.0, 0.0), 13.0, 600, c.dim);
+        // The letters again, but large: for a finger, or a screen too low for the ones at the side.
+        let name = rect(head.x, head.y + 5.0, ui.p.measure(tr("All apps"), 13.0, 600) + 12.0, head.h - 10.0);
+        ui.spot(name, tr("Go to a letter"), 8.0, Act::Letters).tip = Some(tr("Go to a letter").into());
     }
-    for line in lines(st, &l) {
-        if !line.heads.is_empty() {
-            let head = a.cut_top(LETTER_H).columns(cols(st), 0.0);
-            for (col, g) in &line.heads {
-                let name = l.letters[*g].0.to_string();
-                let r = head[*col];
-                ui.text(&name, r.inset(10.0, 0.0), 13.0, 600, c.accent);
-                ui.spot(r.inset(2.0, 0.0), &name, 8.0, Act::Letters).tip = Some(tr("Go to a letter").into());
+    let all: Vec<(char, &Row)> = l.letters.iter().flat_map(|(letter, rows)| rows.iter().map(|r| (*letter, r))).collect();
+    // The chosen letter may begin in the middle of a row.
+    let chosen = st.letter.filter(|_| st.jump.is_some());
+    for row in all.chunks(cols(st)) {
+        for ((letter, what), r) in row.iter().zip(a.cut_top(m.tile_h).columns(cols(st), 0.0)) {
+            if chosen == Some(*letter) {
+                ui.p.fill(r.inset(3.0, 3.0), 16.0, c.accent.alpha(0.12));
             }
-        }
-        for ((g, i), r) in line.cells.iter().zip(a.cut_top(m.tile_h).columns(cols(st), 0.0)) {
-            match &l.letters[*g].1[*i] {
+            match what {
                 Row::App(i) => tile(ui, r, &st.apps[*i].id, &m, false, None),
                 Row::Suite(name, apps) => suite_tile(ui, r, name, apps, &m),
             }
@@ -688,10 +789,26 @@ mod tests {
     }
     #[test]
     fn a_letter_is_found_where_it_is_drawn() {
-        let st = state(&["Alpha", "Beta", "Gamma", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliet", "Kilo", "Lima"]);
-        // A to H share the first line of eight, with one line of letters above it.
-        assert_eq!((letter_at(&st, 'A'), letter_at(&st, 'F')), (Some(36.0), Some(36.0)));
-        assert_eq!(letter_at(&st, 'L'), Some(36.0 + LETTER_H + metrics(&st).tile_h));
+        let mut st = state(&["Alpha", "Beta", "Gamma", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliet", "Kilo", "Lima"]);
+        st.cfg.bar.start_pins = Some(vec![]);
+        let h = metrics(&st).tile_h;
+        // Golf and Gamma share a letter, so A to H fill the first row of eight.
+        assert_eq!((letter_at(&st, 'A'), letter_at(&st, 'G')), (Some(36.0), Some(36.0)));
+        assert_eq!(letter_at(&st, 'L'), Some(36.0 + h));
+        // Pinned apps push the list down by their heading and one row.
+        st.cfg.bar.start_pins = Some(vec!["alpha".into()]);
+        assert_eq!(letter_at(&st, 'A'), Some(72.0 + h));
+        assert_eq!((letter_seen(&st, 0.0, 900.0), letter_seen(&st, 72.0 + h, 900.0)), (None, Some('A')));
+        assert_eq!((letter_seen(&st, 72.0 + h * 2.0, 900.0), letter_seen(&st, 900.0, 900.0)), (Some('I'), Some('L')));
+    }
+    #[test]
+    fn pinned_alone_or_in_a_folder() {
+        let mut st = state(&["Alpha", "Beta", "Gamma"]);
+        st.cfg.bar.start_pins = Some(vec!["alpha".into(), "beta".into()]);
+        st.cfg.bar.start_folders = vec![smooth_core::config::StartFolder { name: "F".into(), apps: vec!["beta".into()] }];
+        assert_eq!(pinned(&st), ["alpha"]);
+        assert_eq!(["alpha", "beta", "gamma"].map(|a| in_start(&st, a)), [true, true, false]);
+        assert_eq!(pins_count(&st), 2);
         assert_eq!(letter_at(&st, 'X'), None);
     }
 }

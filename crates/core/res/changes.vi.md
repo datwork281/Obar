@@ -2,7 +2,8 @@
 - Bấm vào thông báo thì ứng dụng mở đúng cuộc chat, kể cả Discord và nhiều ứng dụng khác.
 - Bảng tạm được khóa trên ổ đĩa theo tài khoản Windows của bạn. Chữ trông như mật khẩu hay khóa thì không được nhớ; tắt được ở Cài đặt, Quyền riêng tư.
 - Nơi xem thời tiết ở Việt Nam dùng tên sau sáp nhập, đủ dấu, tìm được cả khi không có mạng. Gõ tên cũ vẫn ra.
-- Start mở nhanh hơn, các chữ cái đứng liền nhau nên đỡ phải cuộn.
+- Start mở nhanh và gọn hơn: mọi ứng dụng nằm trong một lưới đều, chữ cái dồn về một cột bên phải. Bấm một chữ để tới đó.
+- Ghim ứng dụng trong Start: bấm chuột phải vào ứng dụng, chọn "Ghim vào Start". Kéo để xếp lại, thả ứng dụng này lên ứng dụng kia để tạo thư mục.
 - Bấm vào tai nghe hay loa Bluetooth để kết nối hoặc ngắt. Đèn ngủ bật tắt ngay tại chỗ.
 - Cài đặt nhanh gọn hơn: ô "Mạng" chỉ còn khi cắm dây, âm lượng từng ứng dụng ở một chỗ.
 - "Tối nay lúc 8:30" là 20:30. Hẹn giờ hiểu `1h30`, `.5h` và `1:30:00`.

@@ -140,6 +140,14 @@ Not everything that changes the volume is a key. A gesture on the touchpad goes 
 appears and the volume changes at the same moment, the window is hidden and the pill speaks instead (`core/bubble.rs`). One without the other is
 somebody else's business: a program that sets the volume by itself, or the brightness, which has the same window.
 
+## The list in Start
+
+All apps stand in one even grid without breaks between the letters: a row for each letter left most of the list empty, and headings in the
+middle of rows made it restless. The letters are a column beside the list. A click scrolls to the row where the letter begins and tints its apps, as
+that may be in the middle of a row; scrolling by hand lets go of the tint and only lights the letter the list has got to. With the pill at the top
+Start is a surface of its own (`Slot::Pop`), otherwise it grows out of the pill, so whatever works on it asks `App::start_slot` first.
+Pinned tiles are painted like the others and become sprites only while one is dragged.
+
 ## Handing on the keyboard
 
 Start needs the keyboard, so its window is the one in front when something is launched from it. Windows lets a program we start take over from there,

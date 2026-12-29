@@ -25,6 +25,22 @@ pub fn remove_folder(folders: &mut Vec<StartFolder>, idx: usize) -> Vec<String> 
     }
 }
 
+/// Take an app out of folder `idx` and pin it on its own again. Returns whether the folder went with it.
+pub fn take_out(folders: &mut Vec<StartFolder>, pins: &mut Vec<String>, idx: usize, id: &str) -> bool {
+    if !pins.iter().any(|p| p == id) {
+        pins.push(id.to_string());
+    }
+    remove_app_and_prune(folders, idx, id)
+}
+/// Delete a folder. Its apps stay pinned, each on its own.
+pub fn dissolve(folders: &mut Vec<StartFolder>, pins: &mut Vec<String>, idx: usize) {
+    for id in remove_folder(folders, idx) {
+        if !pins.contains(&id) {
+            pins.push(id);
+        }
+    }
+}
+
 /// Add an app id to folder `idx` (deduplicated).
 pub fn add_app(folders: &mut [StartFolder], idx: usize, app_id: &str) {
     if let Some(f) = folders.get_mut(idx) {
@@ -56,10 +72,11 @@ pub fn remove_app_and_prune(folders: &mut Vec<StartFolder>, idx: usize, app_id: 
 /// Create a new Start folder by merging two pinned apps (Windows 11 hover-to-create-folder gesture).
 /// Removes both apps from `pins` and returns the new folder's index.
 pub fn create_folder_from_pair(folders: &mut Vec<StartFolder>, pins: &mut Vec<String>, target: &str, dragged: &str) -> usize {
-    let mut name = "Folder".to_string();
+    let base = crate::i18n::tr("Folder");
+    let mut name = base.to_string();
     let mut n = 2usize;
     while folders.iter().any(|f| f.name.eq_ignore_ascii_case(&name)) {
-        name = format!("Folder {n}");
+        name = format!("{base} {n}");
         n += 1;
     }
     let mut apps = vec![target.to_string()];
@@ -69,6 +86,26 @@ pub fn create_folder_from_pair(folders: &mut Vec<StartFolder>, pins: &mut Vec<St
     pins.retain(|p| p != target && p != dragged);
     folders.push(StartFolder { name, apps });
     folders.len() - 1
+}
+
+/// Put a pinned app before or after another pinned one. Nothing happens unless both are pinned.
+pub fn reorder(pins: &mut Vec<String>, id: &str, target: &str, after: bool) {
+    let Some(from) = pins.iter().position(|p| p == id) else { return };
+    if id == target || !pins.iter().any(|p| p == target) {
+        return;
+    }
+    let item = pins.remove(from);
+    let at = pins.iter().position(|p| p == target).map_or(pins.len(), |i| i + after as usize);
+    pins.insert(at, item);
+}
+/// Pin an app in front of `before`, or at the end if that one is not pinned.
+pub fn pin_before(pins: &mut Vec<String>, id: &str, before: &str) {
+    if id == before {
+        return;
+    }
+    pins.retain(|p| p != id);
+    let at = pins.iter().position(|p| p == before).unwrap_or(pins.len());
+    pins.insert(at, id.to_string());
 }
 
 /// Rename folder `idx` if `name` is non-empty. Returns `true` if updated.
@@ -228,6 +265,38 @@ mod tests {
         assert_eq!(folders[0].apps, ["B"]);
         assert!(remove_app_and_prune(&mut folders, 0, "B"));
         assert!(folders.is_empty());
+    }
+
+    #[test]
+    fn pins_change_places() {
+        let list = |s: &str| s.chars().map(|c| c.to_string()).collect::<Vec<_>>();
+        for (id, target, after, want) in [
+            ("A", "C", false, "BACD"),
+            ("A", "C", true, "BCAD"),
+            ("D", "B", false, "ADBC"),
+            ("D", "B", true, "ABDC"),
+            ("A", "D", true, "BCDA"),
+            ("A", "x", true, "ABCD"),
+            ("x", "A", true, "ABCD"),
+            ("A", "A", true, "ABCD"),
+        ] {
+            let mut v = list("ABCD");
+            reorder(&mut v, id, target, after);
+            assert_eq!(v, list(want), "{id} {target} {after}");
+        }
+    }
+    #[test]
+    fn an_app_out_of_a_folder_is_never_lost() {
+        let f = |apps: &[&str]| StartFolder { name: "F".into(), apps: apps.iter().map(|a| a.to_string()).collect() };
+        let (mut folders, mut pins) = (vec![f(&["X", "Y"]), f(&["Z", "A"])], vec!["A".to_string()]);
+        assert!(!take_out(&mut folders, &mut pins, 0, "X") && take_out(&mut folders, &mut pins, 0, "Y"));
+        dissolve(&mut folders, &mut pins, 0);
+        assert_eq!((folders.len(), pins), (0, ["A", "X", "Y", "Z"].map(String::from).to_vec()));
+        for (before, want) in [("B", ["A", "N", "B"]), ("not pinned", ["A", "B", "N"])] {
+            let mut v = vec!["A".to_string(), "B".to_string()];
+            pin_before(&mut v, "N", before);
+            assert_eq!(v, want);
+        }
     }
 
     #[test]

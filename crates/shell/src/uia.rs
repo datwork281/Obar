@@ -103,6 +103,12 @@ pub fn decode(id: usize) -> Option<(Slot, Place)> {
     Some((slot, if id >> 19 & 1 == 1 { Place::Body(n) } else { Place::Chrome(n) }))
 }
 
+/// Something was scrolled: whoever reads the screen needs the new places.
+pub fn scrolled(a: &App) {
+    if listening() {
+        publish(a);
+    }
+}
 /// Copy what is shown now.
 pub fn publish(a: &App) {
     let all = a.screens.iter().map(|s| {

@@ -219,8 +219,9 @@ impl App {
                         p.what = What::Menu(Menu::FolderPop(cur - 1));
                     }
                 }
+                let base = self.st.pins().to_vec();
                 self.set(|c| {
-                    smooth_core::start_layout::remove_folder(&mut c.bar.start_folders, idx);
+                    smooth_core::start_layout::dissolve(&mut c.bar.start_folders, c.bar.start_pins.get_or_insert(base), idx);
                 });
             }
             Act::StartFolderAddApp(idx, id) => {
@@ -230,8 +231,9 @@ impl App {
             }
             Act::StartFolderRemoveApp(idx, id) => {
                 let mut pruned = false;
+                let base = self.st.pins().to_vec();
                 self.set(|c| {
-                    pruned = smooth_core::start_layout::remove_app_and_prune(&mut c.bar.start_folders, idx, &id);
+                    pruned = smooth_core::start_layout::take_out(&mut c.bar.start_folders, c.bar.start_pins.get_or_insert(base), idx, &id);
                 });
                 if pruned {
                     self.close_folder();
@@ -424,6 +426,7 @@ impl App {
             Act::Letter(l) => {
                 self.st.letters = false;
                 self.st.jump = crate::views::start::letter_at(&self.st, l);
+                self.st.letter = Some(l);
                 self.dirty |= topic::VIEW | topic::APPS;
             }
             Act::NoteReply(id) => {

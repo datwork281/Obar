@@ -506,7 +506,7 @@ impl App {
             // The menu was in the way of whatever is under it: this click only closed it.
             return;
         }
-        if self.shown.folder.is_some() && !matches!(hit, Some((Slot::Pop, _))) {
+        if self.shown.folder.is_some() && !matches!(hit, Some((Slot::Pop | Slot::Menu, _))) {
             self.close_folder();
             // Clicking outside the folder popup closes it cleanly without dismissing Start.
             return;
@@ -765,6 +765,13 @@ impl App {
             self.set(|c| c.bar.pins = Some(pins));
         }
     }
+    /// Where Start stands: grown out of the pill, or on its own when the pill is at the top.
+    fn start_slot(&self, n: usize) -> Slot {
+        match self.screens[n].surface(Slot::Pop) {
+            Some(s) if s.what == What::Start => Slot::Pop,
+            _ => Slot::Bar(Island::Pill),
+        }
+    }
     /// Restore pre-drag Start layout if the user cancels (drops outside Start or presses Esc).
     fn cancel_start_drag(&mut self) {
         for s in &mut self.screens {
@@ -795,25 +802,7 @@ impl App {
             return;
         }
         let base = self.st.pins().to_vec();
-        self.set(move |c| {
-            let pins = c.bar.start_pins.get_or_insert_with(|| base.clone());
-            let Some(a) = pins.iter().position(|x| x == &id) else { return };
-            let Some(b) = pins.iter().position(|x| x == &target) else { return };
-            let dest = if after {
-                if a < b {
-                    b
-                } else {
-                    (b + 1).min(pins.len() - 1)
-                }
-            } else if a < b {
-                b.saturating_sub(1)
-            } else {
-                b
-            };
-            if a != dest {
-                move_item(pins, a, dest);
-            }
-        });
+        self.set(move |c| smooth_core::start_layout::reorder(c.bar.start_pins.get_or_insert_with(|| base.clone()), &id, &target, after));
     }
     /// Live physical drag of an app or folder inside Start / FolderPop:
     /// floats the icon under the cursor with drop shadow & velocity tilt and reflows neighbors with GPU spring motion.
@@ -825,14 +814,15 @@ impl App {
         }
         let hit = self.screens[n].hit(&self.st, x, y);
         let cur_folder = self.st.open_start_folder();
+        let home = self.start_slot(n);
         let mut over_folder = None;
         let mut keep_merge = false;
         let mut keep_reorder = false;
 
         // 1. Live folder-to-folder reordering in Start (GPU spring sprites glide smoothly!).
         if let Some(src_idx) = id.strip_prefix("folder:").and_then(|s| s.parse::<usize>().ok()) {
-            if let Some((Slot::Bar(Island::Pill), Some(place))) = hit {
-                if let Some(Act::Open(What::Menu(Menu::FolderPop(dst_idx)))) = self.screens[n].spot(Slot::Bar(Island::Pill), place).map(|(s, _)| s.act.clone()) {
+            if let Some((_, Some(place))) = hit.filter(|h| h.0 == home) {
+                if let Some(Act::Open(What::Menu(Menu::FolderPop(dst_idx)))) = self.screens[n].spot(home, place).map(|(s, _)| s.act.clone()) {
                     if src_idx != dst_idx {
                         let new_key = format!("folder:{dst_idx}");
                         self.grab = Grab::StartApp(new_key.clone(), x);
@@ -861,11 +851,12 @@ impl App {
                         }
                     }
                 }
-                Some((Slot::Bar(Island::Pill), Some(place))) => match self.screens[n].spot(Slot::Bar(Island::Pill), place).map(|(s, r)| (s.act.clone(), r)) {
+                Some((slot, Some(place))) if slot == home => match self.screens[n].spot(home, place).map(|(s, r)| (s.act.clone(), r)) {
                     Some((Act::Open(What::Menu(Menu::FolderPop(target))), _)) => {
                         over_folder = Some(target);
                     }
-                    Some((Act::Launch(target), r)) if cur_folder.is_none() && target != id => {
+                    // The same app may stand in the list below, where nothing can be put.
+                    Some((Act::Launch(target), r)) if cur_folder.is_none() && target != id && crate::views::start::pinned(&self.st).contains(&target) => {
                         // Distinct Windows 11 / iOS zones:
                         // - Center 56% of the tile: HOLD TO CREATE FOLDER (target stays rock-still, NEVER runs away!).
                         // - Outer left/right 22% edges: DWELL 115ms TO SPRING-SLIDE REORDER!
@@ -912,6 +903,7 @@ impl App {
     }
     fn drop_start_app(&mut self, n: usize, id: &str, x: f32, y: f32) {
         let hit = self.screens[n].hit(&self.st, x, y);
+        let home = self.start_slot(n);
         // Dropping outside Start and outside FolderPop cancels the drag and restores the original layout!
         let inside_start = matches!(hit, Some((Slot::Bar(Island::Pill) | Slot::Pop, _)));
         if !inside_start {
@@ -955,25 +947,7 @@ impl App {
         if let (None, Some((target, after))) = (cur_folder, pending_reorder.filter(|(t, _)| t != id)) {
             let id = id.to_string();
             let base = self.st.pins().to_vec();
-            self.set(move |c| {
-                let pins = c.bar.start_pins.get_or_insert_with(|| base.clone());
-                let Some(a) = pins.iter().position(|x| x == &id) else { return };
-                let Some(b) = pins.iter().position(|x| x == &target) else { return };
-                let dest = if after {
-                    if a < b {
-                        b
-                    } else {
-                        (b + 1).min(pins.len() - 1)
-                    }
-                } else if a < b {
-                    b.saturating_sub(1)
-                } else {
-                    b
-                };
-                if a != dest {
-                    move_item(pins, a, dest);
-                }
-            });
+            self.set(move |c| smooth_core::start_layout::reorder(c.bar.start_pins.get_or_insert_with(|| base.clone()), &id, &target, after));
             return;
         }
 
@@ -981,8 +955,8 @@ impl App {
             Some((Slot::Pop, _)) if self.shown.folder.is_some() => {
                 // Reordering inside FolderPop already happened live during drag.
             }
-            Some((Slot::Bar(Island::Pill), place)) => {
-                let act = place.and_then(|p| self.screens[n].spot(Slot::Bar(Island::Pill), p)).map(|(s, _)| s.act.clone());
+            Some((slot, place)) if slot == home => {
+                let act = place.and_then(|p| self.screens[n].spot(home, p)).map(|(s, _)| s.act.clone());
                 match act {
                     Some(Act::Open(What::Menu(Menu::FolderPop(target)))) => {
                         let id = id.to_string();
@@ -1010,10 +984,7 @@ impl App {
                             self.set(|c| {
                                 pruned = smooth_core::start_layout::remove_app_and_prune(&mut c.bar.start_folders, from, &id);
                                 let pins = c.bar.start_pins.get_or_insert_with(|| base.clone());
-                                if let Some(b) = pins.iter().position(|x| x == &target) {
-                                    pins.retain(|p| p != &id);
-                                    pins.insert(b.min(pins.len()), id.clone());
-                                }
+                                smooth_core::start_layout::pin_before(pins, &id, &target);
                             });
                             if pruned {
                                 self.close_folder();
@@ -1066,6 +1037,16 @@ impl App {
         }
     }
 
+    /// The list of Start was scrolled by hand: mark the letter it has got to, and let go of the one that was chosen.
+    fn letter_passed(&mut self, n: usize) {
+        let Some(s) = self.screens[n].surface(self.start_slot(n)).filter(|s| s.what == What::Start && !self.st.letters) else { return };
+        let Some((at, limit)) = s.page.scrolled() else { return };
+        let now = crate::views::start::letter_seen(&self.st, at, limit);
+        if self.st.jump.take().is_some() || self.st.letter != now {
+            self.st.letter = now;
+            self.dirty |= topic::VIEW;
+        }
+    }
     fn wheel(&mut self, h: isize, delta: i32, sx: i32, sy: i32) {
         let Some(n) = self.index(h) else { return };
         let (x, y) = self.screens[n].desktop_point(sx, sy);
@@ -1098,6 +1079,8 @@ impl App {
             let what = s.what.clone();
             s.page.scroll(cx, &what, -delta as f32 / 120.0 * NOTCH)
         });
+        self.letter_passed(n);
+        crate::uia::scrolled(self);
         if self.screens[n].surface(slot).is_some_and(|s| s.what == What::Stage) {
             self.st.looking_until = Some(Instant::now() + LOOK_AROUND);
             self.after(Tick::LookedAround, LOOK_AROUND.as_millis() as u64);
@@ -1279,7 +1262,7 @@ impl App {
     pub fn edited(&mut self, f: Field) {
         match f {
             Field::Search => {
-                (self.st.letters, self.st.jump) = (false, None);
+                (self.st.letters, self.st.jump, self.st.letter) = (false, None, None);
                 (self.st.results, self.st.selected) = (crate::search::results(&self.st, self.st.draft(f)), 0);
                 self.later(Tick::Files, 120);
                 self.dirty |= topic::SEARCH;
@@ -1498,6 +1481,7 @@ impl App {
             if let Some(n) = self.index(w) {
                 let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| s.page.focus(cx, &s.what.clone(), Some(p)));
                 self.focus_name = self.screens[n].spot(slot, p).map(|s| s.0.label.clone()).unwrap_or_default();
+                self.letter_passed(n);
             }
         }
         crate::uia::focused(self);
