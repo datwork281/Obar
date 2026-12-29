@@ -241,7 +241,7 @@ Gặp lỗi khác? [Mở một issue](https://github.com/datwork281/Obar/issues)
 
 ## Quyền riêng tư
 
-Obar không có tài khoản, không theo dõi và không gửi thống kê. Ghi chú, bảng tạm và cài đặt nằm trên máy bạn, trong `%LOCALAPPDATA%\Obar`.
+Obar không có tài khoản, không theo dõi và không gửi thống kê. Ghi chú, bảng tạm và cài đặt nằm trên máy bạn, trong `%LOCALAPPDATA%\Obar`. Bảng tạm được mã hóa theo tài khoản Windows của bạn.
 
 App chỉ kết nối mạng cho những việc sau:
 
@@ -300,6 +300,7 @@ Dự án này có được nhờ:
 - **[Lucent Obsidian](https://github.com/Ayoub-Yone/Lucent-Obsidian)** của Ayoub-Yone, MIT. Hiệu ứng cửa sổ lấy từ đây.
 - **[Be Vietnam Pro](https://github.com/bettergui/BeVietnamPro)**, **[Inter](https://github.com/rsms/inter)**, **[Nunito](https://github.com/googlefonts/nunito)**, **[Lexend](https://github.com/googlefonts/lexend)**, **[Montserrat](https://github.com/JulietaUla/Montserrat)**, SIL OFL 1.1, các font chữ của app.
 - **[LRCLIB](https://lrclib.net)** cho lời bài hát, **[Open-Meteo](https://open-meteo.com)** cho thời tiết (CC BY 4.0).
+- **[vietnamese-provinces-database](https://github.com/ThangLeQuoc/vietnamese-provinces-database)** và **[vietnam-address-database](https://github.com/quangtam/vietnam-address-database)** (MIT) cho địa danh Việt Nam.
 
 Obar là dự án độc lập, không liên quan đến Microsoft, Spotify, Apple hay dự án Smooth.
 

@@ -172,7 +172,7 @@ impl ShellHook {
         let (ready, wait) = std::sync::mpsc::sync_channel(0);
         smooth_platform::util::thread("shell hook", move || unsafe {
             let Ok(hi) = GetModuleHandleW(None) else { return };
-            let name = w!("SmoothShellHook");
+            let name = w!("ObarShellHook");
             let wc = WNDCLASSW { lpfnWndProc: Some(shell_proc), hInstance: hi.into(), lpszClassName: name, ..Default::default() };
             if RegisterClassW(&wc) == 0 {
                 return;
@@ -253,7 +253,7 @@ pub fn text_cursor(on: bool) {
 }
 
 fn call_message() -> u32 {
-    unsafe { RegisterWindowMessageW(w!("SmoothShellCall")) }
+    unsafe { RegisterWindowMessageW(CALL) }
 }
 
 unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
@@ -420,8 +420,11 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
     }
 }
 
-pub const CLASS: PCWSTR = w!("SmoothShell");
+pub const CLASS: PCWSTR = w!("ObarShell");
+// These two, and the name in `guard.rs`, stay as Smooth called them. Version 0.1.0 looks for them: to ask a running copy to
+// end, and after an update to see whether the new one has come up. If it finds nothing, it puts the old version back.
 const HOST: PCWSTR = w!("SmoothShellHost");
+const CALL: PCWSTR = w!("SmoothShellCall");
 
 pub fn register() -> Result<()> {
     unsafe {
@@ -692,6 +695,10 @@ mod minimize_tests {
         }
     }
 
+    #[test]
+    fn older_versions_find_this_one() {
+        unsafe { assert_eq!((HOST.to_string().unwrap(), CALL.to_string().unwrap()), ("SmoothShellHost".into(), "SmoothShellCall".into())) };
+    }
     #[test]
     fn never_queue_the_temporary_minimize_buffer() {
         IDS.set([0xc123, 0, 0]);

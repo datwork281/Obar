@@ -1,27 +1,30 @@
 # Tiến độ
 
-## Dự định cho 0.1.1
-Dọn code, làm sau khi phát hành 0.1.0. Người dùng không thấy gì đổi. Làm từng phần, test qua mới sang phần sau. Không viết lại từ đầu.
-- Chia nhỏ `crates/shell/src/app.rs` (3.274 dòng): tách nhạc, thông báo, ẩn hiện thanh ra file riêng.
-- Thêm test cho `shell` (24.000 dòng, 57 test; `core` 10.000 dòng, 213 test): dời phần tính toán sang `core` rồi viết test ở đó.
-- Dọn dấu cũ của Smooth: `.github/announce.py` còn trỏ về kho và ảnh của Smooth; tên cửa sổ ngầm còn là `SmoothShell` (`win.rs`, `guard.rs`). Đổi tên cửa sổ thì phải thử nâng cấp từ 0.1.0, vì bản mới tìm bản cũ qua tên này.
-- Giữ nguyên: tên `smooth-*` trong code, ghi công Smooth, GPL-3.0.
+## 0.2.0 (29-12-2026), chưa phát hành
+Gộp cả việc đã định cho 0.1.1. Không làm hàng "Đã ghim" trong Start: người dùng không muốn. Không lấy code của Smooth, chỉ đọc ghi chú phát hành.
 
-## Dự định cho 0.2.0
-Ý lấy từ ghi chú phát hành Smooth 0.7.0 và 0.7.1. Tự viết; muốn lấy code của Smooth thì hỏi trước và giữ ghi công.
-- Bấm thông báo mở đúng cuộc chat (Discord và nhiều app Electron). Nay Obar chỉ mở đúng chỗ khi thông báo có liên kết hoặc app tự vẽ thông báo; còn lại chỉ đưa cửa sổ lên. Phần gọi app để trả lời tin (`platform/reply.rs`) dùng lại được.
-- Bảo vệ bảng tạm: mã hóa danh sách và ảnh trên ổ theo tài khoản Windows, và không nhớ chữ trông như mật khẩu hay khóa API (có công tắc). Danh sách cũ phải đọc được sau khi nâng cấp.
-- Địa danh Việt Nam sau sáp nhập trong phần chọn nơi xem thời tiết (`towns` ở `core/feeds.rs` và `shell/jobs.rs`). Dự báo lấy theo tọa độ nên không sai, chỉ tên nơi chưa ổn: Open-Meteo đã có tỉnh mới nhưng nhiều tên mất dấu ("Lam Dong", "Bac Ninh") và thiếu phường mới ("Tam Thắng", "Phường Sài Gòn").
-  - Để sẵn trong Obar danh sách 34 tỉnh thành, 3.321 xã phường kèm tọa độ, ước chừng 100 KB. Nguồn: `ThangLeQuoc/vietnamese-provinces-database` (MIT; tên từ Cục Thống kê, ranh giới từ sapnhap.bando.com.vn). Tọa độ là điểm giữa ranh giới, tính một lần bằng script để trong repo. Ghi công trong `NOTICE.md`.
-  - Tìm trong danh sách này trước: gõ không dấu vẫn ra, không cần mạng. Nơi ngoài Việt Nam vẫn hỏi Open-Meteo.
-  - Trong Việt Nam chỉ hiện tên mới, đủ dấu; không nơi nào còn hiện tên cũ. Gõ tên cũ (tỉnh, huyện, xã trước sáp nhập) vẫn tìm được, nhưng kết quả là xã phường và tỉnh mới. Nơi cũ nay chia thành nhiều xã phường thì liệt kê để chọn.
-  - Cần thêm bảng đổi tên cũ sang mới. Ứng viên: gói `vietnam-address-database` (ghi là MIT, 10.977 dòng mã cũ sang mới); chưa kiểm giấy phép và độ đúng, chưa rõ dung lượng thêm.
-  - Nơi đã lưu từ trước: khi nâng cấp thì đổi sang tên mới theo tọa độ, tọa độ giữ nguyên nên dự báo không đổi. Không chắc thì giữ tên và chỉ sửa tỉnh.
-- Soát lỗi Smooth vừa sửa, xem Obar có dính không rồi mới sửa. Ưu tiên:
-  - Windows ghi ổ đĩa liên tục khi có thông báo.
-  - Mất cài đặt, việc cần làm, bảng tạm khi app khác đang giữ file, hoặc khi một mục bị hỏng.
-  - Thanh tác vụ Windows nháy ở màn hình thứ hai.
-  - Sau đó tới các mục còn lại trong phần "Fixed" của Smooth 0.7.0 và 0.7.1.
+**Đã làm**
+- Start: danh sách ứng dụng được giữ lại thay vì sắp lại mỗi lần vẽ (150 ứng dụng mất 2,5 ms mỗi lần, ít nhất 3 lần một khung); các chữ cái đứng liền nhau.
+- Cài đặt nhanh: ô "Mạng" chỉ khi cắm dây hoặc máy không có Wi-Fi; bấm thiết bị âm thanh Bluetooth để nối hoặc ngắt; đèn ngủ bật tắt tại chỗ, không được thì mở cài đặt Windows; âm lượng từng ứng dụng ở một chỗ.
+- Bấm thông báo: gọi đúng chương trình gửi (`reply::click`), không được thì đưa cửa sổ lên như trước.
+- Bảng tạm: `stash.bin` và ảnh khóa bằng DPAPI (`platform/vault.rs`); bỏ qua chữ giống mật khẩu, khóa (`core/secrets.rs`), có công tắc. Danh sách cũ được chuyển sang khi mở. Quay về 0.1.0 thì bản cũ không đọc được danh sách đã khóa.
+- Địa danh: `core/places.rs`, dữ liệu 234 KB làm bằng `makeplaces.py`. Nơi đã lưu được đổi tên, tọa độ giữ nguyên.
+- Soát lỗi theo Smooth 0.7: hẹn giờ, máy tính, "tối nay", chú thích trong thông báo, liên kết nguy hiểm, Wi-Fi tên có dấu và khóa 64 ký tự, lần nối cũ hủy lần nối mới, tệp cài đặt bị giữ, bảng tạm bận, mã đăng nhập trong lịch sử Windows, Ngủ với Modern Standby, thanh Windows nháy. Tệp tạo đúng lúc bắt đầu theo dõi ổ đĩa không còn bị sót (lỗi của ta, do test lộ ra).
+- `app.rs` 3.294 còn 2.653 dòng: tách `app/music.rs`, `app/notes.rs`, `app/hide.rs`; phần quyết định sang `core/appear.rs`, `core/alerts.rs`.
+- Dấu cũ của Smooth: bỏ `.github/announce.py` (không ai gọi). Đổi tên lớp cửa sổ vẽ. **Giữ** `SmoothShellHost`, `SmoothShellCall` và mutex `SmoothShell-…`: bản 0.1.0 khi cập nhật tìm đúng tên này, không thấy trong 20 giây là quay về bản cũ. Có test khóa lại.
+
+**Đã kiểm**
+- 405 test qua, 17 bị bỏ qua. Clippy và fmt sạch. Bộ cài tạo được.
+- Desktop ẩn, dữ liệu riêng: `obar.exe` 0.1.0 đã phát hành trao tay cho 0.2.0, không quay lui; bảng tạm mẫu (chữ, ảnh, một mục hỏng) được khóa, tệp cũ mất; "Mỹ Tho, Tiền Giang" thành "Đồng Tháp", tọa độ giữ nguyên.
+- Desktop ẩn: gọi và cất Island, xóa và hoàn tác, về mặc định.
+- Hỏi thông báo liên tục 10 giây: Windows trên máy này không ghi ổ đĩa. Chốt chặn cho máy bị lỗi thì chưa thấy chạy thật.
+- Gọi chương trình của thông báo: thử với một chương trình mẫu trong test.
+- Xem hình Start, Cài đặt nhanh, Bluetooth, Âm thanh, Quyền riêng tư, Giới thiệu.
+
+**Chưa kiểm**
+- Bật tắt đèn ngủ, nối Bluetooth, bấm thông báo Discord thật, kéo ảnh đã khóa sang ứng dụng khác.
+- Wi-Fi tên có dấu và khóa 64 ký tự, Ngủ trên máy Modern Standby (máy này dùng S3), nhiều màn hình.
+- Chạy bộ cài; tải bản mới từ GitHub ngay trong app; chế độ thật ở bản này, kể cả `taskkill /F`.
 
 ## 0.1.0 (29-12-2026), bản phát hành đầu tiên
 Kho: `datwork281/Obar`. Số phiên bản đặt lại từ đầu: 0.1.0 này chính là 0.5.0 trong lịch sử git; 0.3.0 và 0.4.0 bên dưới là bản thử, chưa từng phát hành. Máy từng cài bản thử phải cài đè 0.1.0 bằng bộ cài thì mới nhận được các bản sau.

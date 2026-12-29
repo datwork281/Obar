@@ -1,4 +1,6 @@
 //! Everything the shell decides without asking Windows. All of it is unit-tested.
+pub mod alerts;
+pub mod appear;
 pub mod aura;
 pub mod bt;
 pub mod bubble;

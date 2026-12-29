@@ -3,6 +3,17 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Obar: what they will notice, in plain words.
 
+## 0.2.0
+- A click on a notification opens the right conversation, also in Discord and many other apps.
+- The clipboard list is encrypted on the disk for your Windows account. Text that looks like a password or a key is not remembered; you can switch that off under Settings, Privacy.
+- Places in Vietnam have their names from after the merger, with all accents, and are found without a network. The old names still find them.
+- Start opens faster, and its letters stand side by side, so there is less to scroll.
+- Click Bluetooth headphones or speakers to connect or disconnect them. Night light switches in place.
+- Quick settings are tidier: “Network” is only there on a cable, and the volume of each app has one place.
+- “Tonight at 8:30” is 20:30. Timers understand `1h30`, `.5h` and `1:30:00`.
+- Login codes copied from Obar stay out of the clipboard history of Windows.
+- Fixed: Wi-Fi with a name in other letters or a key of 64 digits; “Sleep” on newer computers; settings lost while another program holds their file; copies missed while the clipboard is busy; dates taken for sums; files just made that were not found.
+
 ## 0.1.0
 The first version of Obar, formerly Orangebar. Setup removes the old Orangebar and keeps your settings.
 

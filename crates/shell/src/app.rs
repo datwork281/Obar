@@ -37,6 +37,10 @@ use windows::Win32::Foundation::RECT;
 use windows::Win32::System::WinRT::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
+mod hide;
+mod music;
+mod notes;
+
 /// Things that happen at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tick {
@@ -265,7 +269,7 @@ pub struct App {
     listening: Option<String>,
     used: (String, i64),
     /// The last notification shown, and when.
-    said: (String, Instant),
+    said: smooth_core::alerts::Said,
     /// A message that came while another one was being answered.
     held: Option<notify::Note>,
     /// How many times in a row the screens could not be set up.
@@ -418,7 +422,7 @@ impl App {
             visible: true,
             listening: None,
             used: (String::new(), util::now()),
-            said: (String::new(), Instant::now()),
+            said: Default::default(),
             held: None,
             failed: 0,
             kept: jobs::weather_kept(),
@@ -504,44 +508,6 @@ impl App {
             self.st.weather = w;
             self.dirty |= topic::WEATHER;
         }
-    }
-    /// Ask for the words of a new song.
-    fn lyrics_for_track(&mut self) {
-        if !self.st.cfg.may(Net::Lyrics) {
-            return;
-        }
-        let (Some(t), Some(wanted)) = (&self.st.track, self.st.wanted()) else {
-            // It may have been wanted until now.
-            if self.st.lyrics.take().is_some() {
-                self.dirty |= topic::MEDIA | topic::LYRICS | topic::STAGE;
-            }
-            return;
-        };
-        let song = crate::state::song(t);
-        let found = self.st.lyrics.as_ref().is_some_and(|l| !l.1.is_empty());
-        if self.st.lyrics.as_ref().is_some_and(|l| l.0 == song) && (found || (t.duration - self.st.lyrics_length).abs() < 1.5) {
-            if !self.waiting(Tick::Lyrics) {
-                self.after(Tick::Lyrics, 0);
-            }
-            return;
-        }
-        let (searches, duration) = (smooth_core::lyrics::asks(&wanted), t.duration);
-        self.st.lyrics = Some((song.clone(), vec![]));
-        (self.st.lyrics_asked, self.st.lyrics_length) = (true, duration);
-        let link = self.link.clone();
-        util::thread("lyrics", move || {
-            let (mut lines, mut answered) = (vec![], false);
-            for (url, within) in searches {
-                if let Ok(json) = smooth_platform::web::get(&url) {
-                    answered = true;
-                    lines = smooth_core::lyrics::pick(&json, duration, within);
-                    if !lines.is_empty() {
-                        break;
-                    }
-                }
-            }
-            link.send(Msg::Lyrics(song, duration, answered.then_some(lines)));
-        });
     }
     pub fn after(&mut self, t: Tick, ms: u64) {
         self.at(t, Instant::now() + Duration::from_millis(ms));
@@ -734,21 +700,7 @@ impl App {
             self.cancel(Tick::Pill);
             self.at(Tick::Pill, t);
         }
-        let dance = self.visible && !self.game && playing && !self.motion.reduced && self.screens.iter().any(|s| s.has_wave());
-        let player = self.st.track.as_ref().filter(|_| dance).map(|t| t.app.clone());
-        if player != self.listening {
-            self.listening = player.clone();
-            if let Some(app) = player {
-                audio::listen(app, self.link.post(Msg::Levels));
-            } else {
-                audio::stop_listening();
-                self.st.levels = [0.0; os::audio::BANDS];
-                let time = if self.motion.reduced { Duration::from_millis(1) } else { Duration::from_millis(250) };
-                for s in &self.screens {
-                    s.levels(&[0.0; 5], time);
-                }
-            }
-        }
+        self.dance();
     }
 
     fn tick(&mut self, t: Tick) {
@@ -1243,47 +1195,9 @@ impl App {
                 st.players = players;
                 self.dirty |= topic::PLAYERS;
             }
-            Msg::Track(t) => {
-                let new = t.as_ref().and_then(|t| t.cover.clone());
-                match new {
-                    Some(p) => {
-                        if !st.cover.as_ref().is_some_and(|c| std::sync::Arc::ptr_eq(&c.0, &p)) {
-                            let tint = smooth_core::color::accent(&p.rgba());
-                            st.cover = Some((p.clone(), Bitmap::new(p.w, p.h, p.bgra.clone()), tint));
-                            st.aura = Some(crate::views::stage::light(&p));
-                        }
-                    }
-                    None => (st.cover, st.aura) = (None, None),
-                }
-                st.track = t;
-                // A song that starts comes out for a moment, then the pill goes back.
-                if let Some(t) = st.track.as_ref().filter(|t| t.playing && !t.title.is_empty() && t.title != st.announced) {
-                    st.announced = t.title.clone();
-                    st.song_until = Some(Instant::now() + Duration::from_secs(5));
-                    self.dirty |= topic::VIEW;
-                }
-                self.dirty |= topic::MEDIA;
-                self.lyrics_for_track();
-            }
-            Msg::Lyrics(song, duration, lines) => {
-                // An answer about a song that is over is of no use.
-                if st.lyrics.as_ref().is_some_and(|l| l.0 == song) && st.lyrics_length == duration {
-                    st.lyrics_asked = false;
-                    // No answer at all, as with no network: ask again at the next chance.
-                    st.lyrics = lines.map(|l| (song, l));
-                    self.dirty |= topic::MEDIA | topic::LYRICS | topic::STAGE;
-                    self.later(Tick::Lyrics, 0);
-                }
-            }
-            Msg::Levels(v) => {
-                let playing = st.track.as_ref().is_some_and(|t| t.playing);
-                let Some(v) = active_levels(self.listening.is_some(), playing, v) else { return };
-                st.levels = v;
-                let flat = v == [0.0; os::audio::BANDS];
-                for s in self.screens.iter().filter(|s| flat || s.has_wave()) {
-                    s.levels(&v, Duration::from_millis(60));
-                }
-            }
+            Msg::Track(t) => self.track(t),
+            Msg::Lyrics(song, duration, lines) => self.lyrics(song, duration, lines),
+            Msg::Levels(v) => self.levels(v),
             Msg::Sound(s) => {
                 // While a slider is being dragged it knows better.
                 let mine = matches!(&self.grab, crate::input::Grab::Slide(Slide::Volume | Slide::App(_), ..));
@@ -1911,186 +1825,6 @@ impl App {
             }
         }
     }
-
-    /// Step aside on screens where something covers everything; respect the Start and switcher preferences in games.
-    pub fn look_around(&mut self) {
-        let foreground = wins::foreground();
-        // Start takes focus from the game. Keep checking the window it will return to.
-        let front = if self.game && self.panel().is_some() && self.before != 0 && self.screens.iter().any(|s| s.input == foreground) { self.before } else { foreground };
-        let mut covered: Vec<isize> = vec![];
-        self.reached.clear();
-        self.crowded.clear();
-        let mut watch = false;
-        for s in &self.screens {
-            let reaches = |w: &wins::Win| !w.minimized && wins::reaches(w.hwnd, s.m.id, s.area(&self.st));
-            if self.st.cfg.bar.hide == Hide::Covered && self.st.wins.iter().any(reaches) {
-                self.reached.push(s.m.id);
-            }
-            if self.st.cfg.bar.edge == Edge::Top || self.st.cfg.bar.pill_top() {
-                let there = s.pill_place(&self.st);
-                let windows: Vec<isize> = self.st.wins.iter().filter(|w| !w.minimized && wins::reaches(w.hwnd, s.m.id, there)).map(|w| w.hwnd).collect();
-                if windows.is_empty() {
-                    self.beneath.remove(&s.m.id);
-                } else {
-                    // Until the first answer it is better not to be in the way.
-                    if self.beneath.get(&s.m.id).is_none_or(|u| u.0) {
-                        self.crowded.push(s.m.id);
-                    }
-                    let _ = self.to.under.send(under::Ask { screen: s.m.id, place: there, windows });
-                    // Tabs come and go without anyone telling, so look again as long as it makes a difference.
-                    watch |= self.news(false, false, false) || self.st.cfg.bar.hide != Hide::Always;
-                }
-            }
-            // What is in front on that screen decides, not only what has the keyboard.
-            let top = self.st.wins.iter().find(|w| w.monitor == s.m.id && !w.minimized).map(|w| w.hwnd);
-            if [Some(front), top].into_iter().flatten().any(|h| wins::fullscreen(h) == Some(s.m.id)) {
-                covered.push(s.m.id);
-            }
-        }
-        if watch && self.visible {
-            self.after(Tick::Look, 1000);
-        }
-        let front_is_game = !covered.is_empty() && {
-            let exe = self.st.wins.iter().find(|w| w.hwnd == front).map(|w| w.exe.to_lowercase()).unwrap_or_default();
-            let known = exe.contains("\\steamapps\\common\\") || self.st.cfg.games.exes.iter().any(|e| exe.ends_with(&e.to_lowercase())) || wins::listed_game(&exe);
-            wins::fullscreen(front).is_some() && known || wins::game_running()
-        };
-        let front_is_shell_overlay = self.game && !front_is_game && wins::shell_overlay(front);
-        let game = step_aside_game(self.st.cfg.games.step_aside, self.game, !covered.is_empty(), front_is_game, front_is_shell_overlay);
-        if game != self.game {
-            self.game = game;
-            if game {
-                self.close(false);
-                self.take_keys();
-            } else {
-                self.take_over();
-            }
-            for s in &self.screens {
-                s.vanish(game);
-            }
-            self.dirty |= topic::CLOCK;
-        }
-        if let Some(m) = self.revealed {
-            // Shown by the pointer at the edge; hidden again once the pointer is elsewhere.
-            let near = !covered.contains(&m) && self.screens.iter().any(|s| s.m.id == m && self.near(s));
-            let busy =
-                self.walk == Some(m) || self.shown.panel.is_some() || self.shown.folder.is_some() || self.shown.menu.is_some() || !matches!(self.grab, crate::input::Grab::None) || self.in_tray_menu();
-            if !near && !busy {
-                self.revealed = None;
-            } else {
-                self.after(Tick::Look, 400);
-            }
-        }
-        if let Some(m) = self.revealed_pill {
-            let near = !covered.contains(&m) && self.screens.iter().any(|s| s.m.id == m && self.near_top(s));
-            if near {
-                self.after(Tick::Look, 200);
-            } else {
-                self.revealed_pill = None;
-            }
-        }
-        if let Some((m, t)) = self.tuck {
-            let now = Instant::now();
-            let there = self.screens.iter().any(|s| s.m.id == m && self.at_top(s));
-            if t.holds(now, there) {
-                self.at(Tick::Look, t.until().max(now + Duration::from_millis(200)));
-            } else {
-                self.tuck = None;
-            }
-        }
-        self.covered = covered;
-        // The settings stay open next to other windows, but not on top of a video.
-        if self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Settings(_)) && wins::fullscreen(front) == Some(p.monitor)) {
-            self.close(false);
-        }
-        self.aside();
-    }
-    /// Show as much of the bar on each screen as is wanted there.
-    pub fn aside(&mut self) {
-        for n in 0..self.screens.len() {
-            let id = self.screens[n].m.id;
-            let full = self.covered.contains(&id) || self.game && self.covered.is_empty();
-            self.screens[n].keep_off(&self.st, full);
-            let s = &self.screens[n];
-            let away = full || self.st.cfg.bar.hide == Hide::Always || self.reached.contains(&id);
-            let crowded = self.crowded.contains(&id);
-            // It does not leave from under the pointer, except for something that is full screen.
-            if away && !full && s.side.bar() && self.revealed.is_none() && self.near(s) {
-                self.revealed = Some(id);
-                self.after(Tick::Look, 400);
-            }
-            let s = &self.screens[n];
-            let panel = self.shown.panel.as_ref().filter(|p| p.monitor == id).map(|p| in_the_middle(&p.what));
-            let cargo = self.shown.cargo.as_ref().is_some_and(|c| s.concerns(c)) || self.taking.as_ref().is_some_and(|t| s.touches(t.size, t.at));
-            let menu = self.shown.menu.as_ref().is_some_and(|p| p.monitor == id) || self.shown.folder.as_ref().is_some_and(|p| p.monitor == id);
-            let apart = self.st.cfg.bar.pill_top();
-            // What belongs to the pill at the top does not need the bar at the bottom.
-            let of_pill =
-                apart && self.shown.panel.as_ref().is_some_and(|p| p.monitor == id && p.what != What::Start && (p.what == What::Pile || crate::overlay::panel_owner(&p.what) == Some(Island::Pill)));
-            let menu_of_pill = apart && self.shown.menu.as_ref().is_some_and(|p| p.monitor == id && p.from.y < crate::layout::STRIP);
-            // The settings stand by their button.
-            let settings = self.shown.panel.as_ref().is_some_and(|p| p.monitor == id && matches!(p.what, What::Settings(_)));
-            // A screenshot preview can float above the pill while the other islands stay hidden.
-            let shot = panel.is_some() && self.panel() == Some(&What::Shot);
-            // Nor does the pill, while it is pointed at.
-            let tucked = self.tuck.is_some_and(|t| t.0 == id);
-            let pointed = !tucked && (s.side == Side::Pill || apart && s.side.shows(Island::Pill)) && matches!(self.hover, Some((w, Slot::Bar(i), _)) if i.of_pill() && w == s.input);
-            let side = Side::of(Scene {
-                away,
-                revealed: self.revealed == Some(id),
-                used: panel == Some(false) && !shot && !of_pill || panel.is_none() && menu && !menu_of_pill || settings,
-                middle: panel == Some(true) || cargo || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
-                news: pointed || shot || self.news(full, crowded, tucked),
-                apart,
-                shy: crowded,
-                pill: of_pill || menu_of_pill || self.revealed_pill == Some(id),
-            });
-            // Where the island would be in the way of something it leaves a line, to be found again.
-            let known = self.beneath.get(&id).is_some_and(|u| u.0);
-            let line = apart && crowded && known && !full && !self.game && !side.shows(Island::Pill) && (!away || self.news(false, false, tucked));
-            self.screens[n].line(&self.st, self.motion, crowded, line, side);
-            let s = &self.screens[n];
-            if s.side != side {
-                let from = self.along(&self.screens[n]);
-                self.screens[n].step_aside(&self.st, self.motion, side, from);
-                self.dirty |= topic::CLOCK;
-            }
-            if pointed {
-                self.after(Tick::Look, 200);
-            }
-        }
-    }
-    /// Bring the pill out where the pointer is at the top edge.
-    pub fn call_pill(&mut self) {
-        if let Some(s) = self.screens.iter().find(|s| !s.side.shows(Island::Pill) && !self.covered.contains(&s.m.id) && self.at_top(s)) {
-            self.revealed_pill = Some(s.m.id);
-            self.look_around();
-        }
-    }
-    /// Whether the pill of screen `n` can be pushed away: only where it comes and goes by itself.
-    pub fn can_tuck(&self, n: usize) -> bool {
-        let id = self.screens[n].m.id;
-        self.st.cfg.bar.pill_top()
-            && (self.st.cfg.bar.hide == Hide::Always || self.reached.contains(&id) || self.crowded(id))
-            && self.shown.menu.is_none()
-            && self.shown.panel.as_ref().is_none_or(|p| in_the_middle(&p.what))
-    }
-    /// The pill was pulled up. What it was showing has been seen, and for a moment the pointer does not call it.
-    pub fn tuck_pill(&mut self, n: usize) {
-        self.tuck = Some((self.screens[n].m.id, Tuck::new(Instant::now())));
-        self.revealed_pill = None;
-        self.hushed = self.st.track.as_ref().map(song);
-        for t in [Tick::RevealPill, Tick::Expand, Tick::Collapse] {
-            self.cancel(t);
-        }
-        let st = &mut self.st;
-        st.island_open = false;
-        (st.toast, st.code) = (None, None);
-        (st.song_until, st.job_until, st.volume_until, st.brightness_until) = (None, None, None, None);
-        st.tried.1 = true;
-        self.dirty |= topic::VIEW | topic::PILL | topic::NOTES;
-        self.look_around();
-    }
     /// A download may have begun, gone on or ended.
     fn job_changed(&mut self) {
         let job = self.st.job();
@@ -2107,9 +1841,6 @@ impl App {
         }
         self.dirty |= topic::PILL;
     }
-    pub fn crowded(&self, monitor: isize) -> bool {
-        self.crowded.contains(&monitor)
-    }
     /// Windows' own window animation is off for as long as ours takes its place.
     fn native_motion(&self) {
         if self.run.trial || self.run.hands_off {
@@ -2119,72 +1850,6 @@ impl App {
         let off = c.look.native_off && c.look.windows != WindowMotion::Off;
         util::thread("native-motion", move || crate::install::native_motion(off));
     }
-    /// Has the pill something to say that is worth coming out for? Over a video only the volume is.
-    /// A crowded top is only covered for what is brief or was asked for, not for as long as music plays.
-    /// Pushed away, it stays there for everything but what is new.
-    fn news(&self, full: bool, crowded: bool, tucked: bool) -> bool {
-        let (st, now) = (&self.st, Instant::now());
-        let secs = Duration::from_secs(st.cfg.alerts.seconds as u64);
-        // A code is offered for longer than anyone wants the pill in the way.
-        let code = st.code.as_ref().is_some_and(|c| c.until > now && (c.copied || c.until - now + secs > CODE));
-        let shot = st.shot.is_some_and(|s| s.until > now);
-        st.volume_until.is_some_and(|t| t > now)
-            || st.layout_until.is_some_and(|t| t > now)
-            || !full
-                && (st.cfg.island.stay && !crowded && !tucked
-                    || st.hauling
-                    || st.pile_until.is_some_and(|t| t > now)
-                    || shot
-                    || st.song_news()
-                    || st.job_until.is_some_and(|t| t > now)
-                    || st.cfg.bar.lyrics_stay && !tucked && (self.hushed.is_none() || self.hushed != st.track.as_ref().map(song)) && st.sung().is_some() && st.pill() == Pill::Media && !crowded
-                    || st.toast.as_ref().is_some_and(|t| t.until > now)
-                    || code)
-    }
-    /// Where the pointer is on the desktop. Automatic checks only pretend to have one.
-    pub fn pointer(&self) -> (i32, i32) {
-        if self.run.hands_off {
-            self.last
-        } else {
-            util::cursor()
-        }
-    }
-    /// How far the pointer is from the edge the bar is at, if it is on that screen.
-    pub fn depth(&self, s: &Overlay) -> Option<i32> {
-        let (x, y) = self.pointer();
-        (util::monitor_at(x, y) == s.m.id).then_some(if self.st.cfg.bar.edge == Edge::Bottom { s.m.y + s.m.h - y } else { y - s.m.y })
-    }
-    /// Where along the bar the pointer is, if it is on that screen.
-    fn along(&self, s: &Overlay) -> Option<f32> {
-        let (x, y) = self.pointer();
-        (util::monitor_at(x, y) == s.m.id).then(|| s.point(x - s.m.x, 0).0)
-    }
-    /// How far the pointer is from the top and from the middle, if it is on that screen.
-    fn off_top(&self, s: &Overlay) -> Option<(f32, f32)> {
-        let (x, y) = self.pointer();
-        (self.st.cfg.bar.pill_top() && util::monitor_at(x, y) == s.m.id).then(|| ((y - s.m.y) as f32 / s.scale, ((x - s.m.x) as f32 - s.m.w as f32 / 2.0).abs() / s.scale))
-    }
-    /// At the part of the top edge that calls the pill.
-    pub fn at_top(&self, s: &Overlay) -> bool {
-        let half = if self.crowded.contains(&s.m.id) { crate::overlay::LINE_CALL } else { crate::overlay::TOP_CALL };
-        self.off_top(s).is_some_and(|(y, x)| y <= if s.has_line() { 7.0 } else { 4.0 } && x <= half)
-    }
-    /// Close enough for the pill to stay, open or not.
-    fn near_top(&self, s: &Overlay) -> bool {
-        let r = s.island(Island::Pill).unwrap_or_default();
-        let call = if self.crowded.contains(&s.m.id) { crate::overlay::LINE_CALL } else { crate::overlay::TOP_CALL };
-        let bottom = crate::layout::MARGIN + r.h.max(crate::views::bar::pill_rest(&self.st));
-        // What hangs beside the pill has to be reached as well.
-        let (deep, wide) = smooth_core::tuck::reach(r.w, bottom, call, self.st.split() || !self.st.pile.is_empty());
-        self.off_top(s).is_some_and(|(y, x)| y < deep && x < wide)
-    }
-    pub fn at_edge(&self, s: &Overlay) -> bool {
-        self.depth(s).is_some_and(|d| (d as f32) <= (6.0 * s.scale).max(4.0))
-    }
-    fn near(&self, s: &Overlay) -> bool {
-        self.depth(s).is_some_and(|d| (d as f32) < 80.0 * s.scale)
-    }
-
     fn power(&mut self) -> bool {
         let before = self.st.battery;
         let b = power::battery();
@@ -2511,233 +2176,12 @@ impl App {
 
     // Things that happen to the user.
 
-    fn notes(&mut self, e: notify::Event) {
-        if self.to.notes.is_none() {
-            // Read before they were switched off.
-            return;
-        }
-        match e {
-            notify::Event::Denied => self.st.notes_denied = true,
-            notify::Event::Badges(b) => {
-                self.st.badges = b;
-                self.dirty |= topic::APPS;
-                return;
-            }
-            notify::Event::All(v, new) => {
-                self.st.notes_denied = false;
-                self.st.notes = v;
-                // Windows still has those that can be brought back.
-                if let Some(u) = &self.st.undo {
-                    self.st.notes.retain(|n| !u.notes.iter().any(|x| x.id == n.id));
-                }
-                self.st.notes.extend(self.st.drawn.values().map(|d| d.note.clone()));
-                self.st.notes.sort_by_key(|n| std::cmp::Reverse(n.at));
-                // Pictures of people go when their messages do.
-                let notes = &self.st.notes;
-                self.st.icons.borrow_mut().retain(|k, _| k.strip_prefix(FACE).is_none_or(|p| notes.iter().any(|n| n.face.as_ref().is_some_and(|f| f.path == p))));
-                let fresh: Vec<_> = self.st.notes.iter().filter(|n| new.contains(&n.id) && !self.st.cfg.alerts.muted.contains(&n.aumid)).cloned().collect();
-                for n in fresh.into_iter().rev() {
-                    self.toast(n);
-                }
-            }
-        }
-        self.banners();
-        self.dirty |= topic::NOTES;
-    }
-    /// A program has drawn a notification itself. Its picture becomes one of ours.
-    fn popup(&mut self, mut p: os::popups::Popup) {
-        let id = self.st.apps.iter().find(|a| a.target.eq_ignore_ascii_case(&p.exe)).map_or(p.exe.clone(), |a| a.id.clone());
-        let now = util::now();
-        if self.st.cfg.alerts.muted.contains(&id) {
-            return;
-        }
-        // What stands in it goes onto our glass, without the frame and the button to close.
-        let ink = self.st.palette(&What::Island(Island::Pill)).text;
-        let telegram = p.picture.as_ref().and_then(|x| smooth_core::drawn::telegram(&x.bgra, x.w as usize, x.h as usize, [ink.b, ink.g, ink.r].map(|v| (v * 255.0).round() as u8)));
-        let lifted = telegram.is_some();
-        if let (Some(x), Some(was)) = (telegram, &p.picture) {
-            let k = was.w as f32 / p.size.0;
-            p.size = (x.w as f32 / k, x.h as f32 / k);
-            p.picture = Some(os::image::Pixels { w: x.w as u32, h: x.h as u32, bgra: x.bgra });
-        }
-        if p.again {
-            // Its face may have been late.
-            let Some(d) = self.st.drawn.values_mut().rev().find(|d| d.hwnd == p.hwnd) else { return };
-            (d.size, d.lifted) = (p.size, lifted);
-            if let (Some(path), Some(x)) = (d.note.picture.clone(), p.picture) {
-                self.st.icons.borrow_mut().insert(format!("{}{path}", crate::icons::BIG), Some(Bitmap::new(x.w, x.h, x.bgra.clone())));
-                util::thread("drawn", move || drop(os::image::save_png(std::path::Path::new(&path), &x)));
-                self.dirty |= topic::NOTES;
-            }
-            return;
-        }
-        if lifted && !self.st.cfg.alerts.hinted && !self.waiting(Tick::Words) {
-            // Once, when there is something to see of it.
-            self.after(Tick::Words, 9000);
-        }
-        // Said through Windows as well: that one has words.
-        if self.st.notes.iter().any(|n| n.id < DRAWN_FROM && (n.at - now).abs() <= 3 && self.st.sender(n) == id) {
-            return;
-        }
-        let n = self.st.drawn.last_key_value().map_or(DRAWN_FROM, |(k, _)| k.wrapping_add(1).max(DRAWN_FROM));
-        let app = self.st.app_name(&id);
-        let body = if p.message { tr("New message") } else { tr("New notification") };
-        let path = p.picture.as_ref().map(|_| file(DRAWN).join(format!("{now}-{n}.png")).to_string_lossy().into_owned());
-        let note = notify::Note { id: n, title: app.clone(), app, aumid: id, body: body.into(), at: now, face: None, picture: path.clone(), actions: vec![], link: None, reply: None, launch: None };
-        if let (Some(path), Some(p)) = (path, p.picture) {
-            // Kept on the disk only until it is dismissed, as the pictures in memory are thrown out now and then.
-            self.st.icons.borrow_mut().insert(format!("{}{path}", crate::icons::BIG), Some(Bitmap::new(p.w, p.h, p.bgra.clone())));
-            util::thread("drawn", move || {
-                let _ = std::fs::create_dir_all(file(DRAWN));
-                let _ = os::image::save_png(std::path::Path::new(&path), &p);
-            });
-        }
-        self.st.drawn.insert(n, crate::state::Drawing { note: note.clone(), hwnd: p.hwnd, size: p.size, lifted });
-        while self.st.drawn.len() > 20 {
-            let Some(oldest) = self.st.drawn.keys().next().copied() else { break };
-            self.forget_drawn(oldest);
-        }
-        self.st.notes.insert(0, note.clone());
-        self.dirty |= topic::NOTES;
-        self.toast(note);
-    }
-    /// It has been seen to.
-    pub fn forget_drawn(&mut self, id: u32) {
-        if let Some(path) = self.st.drawn.remove(&id).and_then(|d| d.note.picture) {
-            self.st.icons.borrow_mut().remove(&format!("{}{path}", crate::icons::BIG));
-            let _ = std::fs::remove_file(path);
-        }
-        self.st.notes.retain(|n| n.id != id);
-    }
-    /// Do not disturb goes on and off when it is time.
-    fn quiet_hours(&mut self) {
-        let minute = (self.st.now.rem_euclid(86_400) / 60) as u16;
-        let mut a = self.st.cfg.alerts.clone();
-        if a.by_clock(minute) {
-            self.set(|c| c.alerts = a);
-        }
-    }
     /// Know the names of all files, or forget them.
     fn names(&self) {
         let s = &self.st.cfg.search;
         if !self.run.hands_off {
             os::names::run(s.files && s.everywhere);
         }
-    }
-    pub fn quiet(&self) -> bool {
-        self.st.cfg.alerts.do_not_disturb || self.st.timer.as_ref().is_some_and(|t| t.focus && t.paused.is_none())
-    }
-    /// Let the pill say something.
-    pub fn toast(&mut self, n: notify::Note) {
-        // The same thing said twice: by a program and by the phone, or as a balloon that Windows
-        // turns into a notification.
-        let mut text = format!("{}\n{}", n.title, n.body);
-        // These all have the same words.
-        if n.id >= DRAWN_FROM {
-            text += &n.id.to_string();
-        }
-        let again = self.said.0 == text && self.said.1.elapsed() < Duration::from_secs(4);
-        self.said = (text, Instant::now());
-        if again || self.told_by_shot(&n.aumid) {
-            return;
-        }
-        let secs = Duration::from_secs(self.st.cfg.alerts.seconds as u64);
-        if self.st.cfg.alerts.codes {
-            if let Some(d) = smooth_core::codes::find(&format!("{}\n{}", n.title, n.body)) {
-                let from = if n.title.is_empty() { n.app.clone() } else { n.title.clone() };
-                self.keep(StashKind::Code { code: d.clone(), from: from.clone() });
-                self.st.code = Some(Code { digits: d, from, copied: false, until: Instant::now() + CODE });
-                self.dirty |= topic::PILL;
-                return;
-            }
-        }
-        if self.st.cfg.alerts.in_pill && !self.quiet() {
-            // Behind an answer that is being written nobody would see it, so it waits.
-            if self.panel() == Some(&What::Reply) && self.st.answer.as_ref().is_some_and(|a| a.note.id != n.id) {
-                self.held = Some(n);
-                return;
-            }
-            self.st.toast = Some(Toast { note: n, until: Instant::now() + secs, to: To::Sender });
-            self.dirty |= topic::NOTES;
-        }
-    }
-    /// Say what came while an answer was being written.
-    fn say_held(&mut self) {
-        if self.panel() != Some(&What::Reply) {
-            if let Some(n) = self.held.take() {
-                self.said.0.clear();
-                self.toast(n);
-            }
-        }
-    }
-    /// Pointed at, a message can be answered on the spot.
-    pub fn offer_reply(&mut self, monitor: isize, from: Rect) {
-        let Some(note) = self.st.toast.as_ref().map(|t| t.note.clone()) else { return };
-        self.reply_to(note, None, monitor, from);
-    }
-    /// `back`: the list it was picked from.
-    pub fn reply_to(&mut self, note: notify::Note, back: Option<What>, monitor: isize, from: Rect) {
-        // What was begun for another message is not sent to this one.
-        if self.st.answer.as_ref().is_none_or(|a| a.note.id != note.id) {
-            self.st.drafts.insert(Field::Reply, TextBox::default());
-            self.st.answer = Some(crate::state::Answer { note, stage: Default::default(), back: None });
-        }
-        if let Some(a) = &mut self.st.answer {
-            a.back = back;
-        }
-        self.open_soft(What::Reply, monitor, from);
-    }
-    fn answered(&mut self, id: u32, went: Option<bool>) {
-        let Some(a) = self.st.answer.as_mut().filter(|a| a.note.id == id) else { return };
-        self.dirty |= topic::NOTES;
-        if went != Some(true) {
-            a.stage = if went.is_some() { crate::state::Sending::Failed } else { crate::state::Sending::Unsure };
-            let who = a.note.title.clone();
-            if self.panel() != Some(&What::Reply) {
-                self.say(if went.is_some() { tr("Your answer did not go out") } else { tr("The program does not say whether it got your answer") }, &who);
-            }
-            return;
-        }
-        let (app, back) = (a.note.app.clone(), a.back.take());
-        self.st.answer = None;
-        self.st.drafts.remove(&Field::Reply);
-        let waiting = self.held.as_ref().is_some_and(|n| n.id != id);
-        self.dismiss(id);
-        if self.panel() == Some(&What::Reply) {
-            match back {
-                // Whoever goes through the list has more to answer.
-                Some(w) if !self.st.notes.is_empty() => self.open(w, None, None),
-                _ => self.close(true),
-            }
-        }
-        // A new message says more than that the last answer is on its way.
-        if !waiting {
-            // Whether it has arrived only the program knows.
-            self.say(tr("Handed to the program"), &app);
-            if let Some(t) = &mut self.st.toast {
-                t.until = Instant::now() + Duration::from_millis(1800);
-            }
-        }
-    }
-    /// A message of our own.
-    pub fn say(&mut self, title: &str, body: &str) {
-        let n = notify::Note {
-            id: 0,
-            app: smooth_core::APP.into(),
-            aumid: String::new(),
-            title: title.into(),
-            body: body.into(),
-            at: util::now(),
-            face: None,
-            picture: None,
-            actions: vec![],
-            link: None,
-            reply: None,
-            launch: None,
-        };
-        self.st.toast = Some(Toast { note: n, until: Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64), to: To::Sender });
-        crate::uia::announce(self, &format!("{title} {body}"));
-        self.dirty |= topic::NOTES;
     }
     /// Import Start folders and pinned apps from a JSON layout file.
     pub fn import_start_layout(&mut self, path: &str) -> bool {
@@ -2770,54 +2214,6 @@ impl App {
     }
 
     /// Notify in the pill 10 minutes before and at the start of upcoming calendar events.
-    fn check_event_alerts(&mut self) {
-        if !self.st.cfg.home.event_alerts || self.quiet() {
-            return;
-        }
-        let now = self.st.now;
-        self.alerted_events.retain(|(_, start, _)| *start >= now - 86_400);
-        let candidates: Vec<(String, i64, String, String)> = self
-            .st
-            .events
-            .iter()
-            .filter(|e| !e.all_day)
-            .map(|e| (e.title.clone(), e.start, e.place.clone(), e.link.clone()))
-            .chain(self.st.own.iter().filter(|e| smooth_core::date::minutes(e.start) > 0).map(|e| (e.title.clone(), e.start, String::new(), String::new())))
-            .collect();
-        for (title, start, place, link) in candidates {
-            let diff = start - now;
-            let (is_start, label) = if (-120..=0).contains(&diff) {
-                (true, tr("Starting now").to_string())
-            } else if (1..=600).contains(&diff) {
-                let m = ((diff + 59) / 60).max(1);
-                (false, format!("{} {m} min", tr("Starts in")))
-            } else {
-                continue;
-            };
-            if self.alerted_events.insert((title.clone(), start, is_start)) {
-                let body = if place.is_empty() { label } else { format!("{label} · {place}") };
-                let has_link = !link.is_empty();
-                let n = notify::Note {
-                    id: 0,
-                    app: tr("Calendar").into(),
-                    aumid: String::new(),
-                    title: title.clone(),
-                    body: body.clone(),
-                    at: util::now(),
-                    face: None,
-                    picture: None,
-                    actions: vec![],
-                    link: has_link.then_some(link),
-                    reply: None,
-                    launch: None,
-                };
-                self.st.toast = Some(Toast { note: n, until: Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds.max(8) as u64), to: if has_link { To::Sender } else { To::Home } });
-                crate::uia::announce(self, &format!("{title} {body}"));
-                self.dirty |= topic::NOTES | topic::PILL;
-                break;
-            }
-        }
-    }
     /// Whether the tray icons are shown in a panel, which has the keyboard. On the bar they leave it where it is.
     fn tray_in_panel(&self) -> bool {
         self.panel() == Some(&What::Quick(Quick::Main))
@@ -3210,14 +2606,6 @@ impl App {
     }
 }
 
-/// Whether Smooth should step aside for a game.
-/// While already stepped aside, keep hands off as long as a native Windows shell overlay (Start
-/// menu, Search, Task View) holds foreground focus so a second `Win` press closes the native menu
-/// instead of opening Smooth's bar and Start menu underneath it.
-fn step_aside_game(enabled: bool, was_game: bool, covered: bool, front_is_game: bool, front_is_shell_overlay: bool) -> bool {
-    enabled && (covered && front_is_game || was_game && front_is_shell_overlay)
-}
-
 /// Start the interface and stay in it until the end.
 pub fn start(run: Run) -> Result<()> {
     unsafe { RoInitialize(RO_INIT_SINGLETHREADED)? };
@@ -3230,39 +2618,10 @@ pub fn start(run: Run) -> Result<()> {
     Ok(())
 }
 
-fn active_levels(listening: bool, playing: bool, incoming: [f32; os::audio::BANDS]) -> Option<[f32; os::audio::BANDS]> {
-    (listening && playing).then_some(incoming)
-}
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn step_aside_survives_native_start_menu_until_focus_leaves() {
-        // Enter game mode when a fullscreen game covers a screen.
-        assert!(step_aside_game(true, false, true, true, false));
-        // Native Start opens over a borderless fullscreen game (still covered) -> stay stepped aside.
-        assert!(step_aside_game(true, true, true, false, true));
-        // Native Start opens after an exclusive fullscreen game minimizes (not covered) -> stay stepped aside.
-        assert!(step_aside_game(true, true, false, false, true));
-        // Focus leaves native Start for the desktop or a regular app -> exit game mode.
-        assert!(!step_aside_game(true, true, false, false, false));
-        assert!(!step_aside_game(true, true, true, false, false));
-        // Native Start opened outside a game (or over a non-game fullscreen video) -> never enter game mode.
-        assert!(!step_aside_game(true, false, false, false, true));
-        assert!(!step_aside_game(true, false, true, false, true));
-        // Disabling the setting exits game mode immediately even while native Start is open.
-        assert!(!step_aside_game(false, true, true, true, false));
-        assert!(!step_aside_game(false, true, true, false, true));
-    }
-    #[test]
-    fn stale_levels_after_pause_are_ignored() {
-        let live = [0.7, 0.5, 0.9, 0.4, 0.6];
-        assert_eq!(active_levels(true, true, live), Some(live));
-        assert_eq!(active_levels(false, false, live), None);
-        assert_eq!(active_levels(true, false, live), None);
-        assert_eq!(active_levels(false, true, live), None);
-    }
     fn bat(percent: u8, charging: bool, plugged: bool, saver: bool, minutes: Option<u32>) -> power::Battery {
         power::Battery { percent, charging, plugged, saver, minutes }
     }

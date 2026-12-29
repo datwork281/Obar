@@ -1,3 +1,14 @@
+## 0.2.0
+- Bấm vào thông báo thì ứng dụng mở đúng cuộc chat, kể cả Discord và nhiều ứng dụng khác.
+- Bảng tạm được khóa trên ổ đĩa theo tài khoản Windows của bạn. Chữ trông như mật khẩu hay khóa thì không được nhớ; tắt được ở Cài đặt, Quyền riêng tư.
+- Nơi xem thời tiết ở Việt Nam dùng tên sau sáp nhập, đủ dấu, tìm được cả khi không có mạng. Gõ tên cũ vẫn ra.
+- Start mở nhanh hơn, các chữ cái đứng liền nhau nên đỡ phải cuộn.
+- Bấm vào tai nghe hay loa Bluetooth để kết nối hoặc ngắt. Đèn ngủ bật tắt ngay tại chỗ.
+- Cài đặt nhanh gọn hơn: ô "Mạng" chỉ còn khi cắm dây, âm lượng từng ứng dụng ở một chỗ.
+- "Tối nay lúc 8:30" là 20:30. Hẹn giờ hiểu `1h30`, `.5h` và `1:30:00`.
+- Mã đăng nhập chép từ Obar không vào lịch sử bảng tạm của Windows.
+- Sửa: Wi-Fi có tên tiếng Việt hoặc khóa 64 ký tự; "Ngủ" trên máy đời mới; cài đặt bị mất khi chương trình khác giữ tệp; thứ vừa chép bị bỏ sót khi bảng tạm bận; ngày tháng bị đem ra tính; tệp mới tạo không tìm thấy.
+
 ## 0.1.0
 Bản đầu tiên của Obar, trước đây là Orangebar. Cài Obar thì Orangebar cũ được gỡ, cài đặt của bạn được giữ.
 
