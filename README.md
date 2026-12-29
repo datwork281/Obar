@@ -6,7 +6,7 @@
 
 Trước đây tên là Orangebar.
 
-**Thanh tác vụ mới cho Windows 11: gọn, mượt, có Dynamic Island và lời bài hát Spotify.**
+**Thanh tác vụ mới cho Windows 11: gọn, mượt, có Dynamic Island và lời bài hát.**
 
 [![Bản mới nhất](https://img.shields.io/github/v/release/datwork281/orangebar?label=b%E1%BA%A3n%20m%E1%BB%9Bi%20nh%E1%BA%A5t&color=FF7A14)](https://github.com/datwork281/orangebar/releases/latest)
 ![Windows 11](https://img.shields.io/badge/Windows%2011-64--bit-2E8B45)
@@ -93,7 +93,7 @@ Bấm vào Island để mở bảng chính, hoặc nhà hát khi đang có nhạ
 - Bấm kính lúp để tìm bài hát hoặc ca sĩ, rồi bấm bài để phát.
 - Chưa kết nối tài khoản vẫn phát được: Obar tự bấm nút phát trong Spotify, cửa sổ Spotify không hiện ra.
 - Kết nối Spotify trong **Cài đặt → Nhạc và lời**: bài phát ngay, không mở cửa sổ Spotify. Cần Premium và một app miễn phí ở [trang nhà phát triển của Spotify](https://developer.spotify.com/dashboard). Mỗi app chỉ dùng được cho vài người, nên mỗi người tạo app của mình.
-- Riêng Spotify có lời. Bấm một câu để nhảy tới đó. Lời lệch nhịp thì chỉnh được cho từng bài.
+- Có lời cho Spotify và các ứng dụng nhạc cho biết độ dài bài. YouTube và trình duyệt thì bật thêm trong **Cài đặt → Nhạc và lời**. Bấm một câu để nhảy tới đó. Lời lệch nhịp thì chỉnh được cho từng bài.
 - Lời chạy theo nhạc kiểu karaoke, ngay trên Island hoặc trên thanh.
 - Lời lấy từ [LRCLIB](https://lrclib.net). Bài nào ở đó không có lời thì app cũng không có.
 
@@ -197,7 +197,7 @@ Bình thường nó tự trở lại, kể cả khi Obar bị lỗi, vì có m�
 <details>
 <summary><b>Bài hát không có lời?</b></summary>
 
-Lời lấy từ LRCLIB, nơi cộng đồng đóng góp. Có thể ở đó chưa có bài này, hoặc tên bài trên Spotify khác với tên họ lưu.
+Lời lấy từ LRCLIB, nơi cộng đồng đóng góp. Có thể ở đó chưa có bài này, hoặc tên bài khác với tên họ lưu. Với trình duyệt, Obar chỉ hiện lời khi độ dài khớp trong khoảng 3 giây.
 
 </details>
 
@@ -247,6 +247,7 @@ App chỉ kết nối mạng cho những việc sau:
 | Việc | Gửi gì, tới đâu | Mặc định |
 |---|---|---|
 | Lời bài hát | Tên bài và ca sĩ, tới LRCLIB | Bật |
+| Lời cho trình duyệt | Tên video và tên kênh đang phát dài từ 45 giây tới 15 phút, tới LRCLIB | Tắt |
 | Tìm nhạc | Chữ bạn gõ trong ô tìm nhạc, tới Deezer, hoặc Apple nếu Deezer không có. Bài bạn chọn, tới ListenBrainz | Chỉ khi bạn tìm |
 | Tài khoản Spotify | Chữ tìm kiếm và bài bạn chọn, tới Spotify. Khóa truy cập được mã hóa, nằm trên máy bạn | Tắt |
 | Tìm bản mới | Câu hỏi về bản mới nhất, tới GitHub | Bật |
@@ -256,7 +257,7 @@ App chỉ kết nối mạng cho những việc sau:
 
 Tắt hết bằng một công tắc: **Cài đặt → Quyền riêng tư → Kết nối mạng**. Lời bài hát, tìm nhạc và tìm bản mới cũng có công tắc riêng ở đó.
 
-Tìm kiếm web mở trong trình duyệt của bạn. Bảng tạm bỏ qua những gì trình quản lý mật khẩu đánh dấu là riêng tư, và tắt được trong **Cài đặt → Quyền riêng tư**.
+Tìm kiếm web mở trong trình duyệt của bạn. Bảng tạm bỏ qua những gì trình quản lý mật khẩu đánh dấu là riêng tư, và tắt được trong **Cài đặt → Quyền riêng tư**. Chữ trong ảnh đã chép do Windows đọc ngay trên máy, có công tắc riêng ở đó.
 
 ## Giới hạn đã biết
 
@@ -309,7 +310,7 @@ Obar là dự án độc lập, không liên quan đến Microsoft, Spotify, App
 
 **Obar** replaces the Windows 11 taskbar with a floating glass bar and a Dynamic Island at the top of the screen. It is written in Rust, is a single program file and needs no administrator rights. Quit it and the Windows taskbar is back at once.
 
-- **Island:** music with a stage of its own, karaoke lyrics for Spotify, notifications, timers, login codes and screenshots.
+- **Island:** music with a stage of its own, karaoke lyrics, notifications, timers, login codes and screenshots.
 - **Start:** apps by letter, recent items, search and quick settings in one place.
 - **Windows:** pop and glide animations with adjustable speed.
 - **Look:** eight colour sets, your own colours, transparency and an island you put together yourself.

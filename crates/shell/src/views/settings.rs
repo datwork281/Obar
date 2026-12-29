@@ -367,7 +367,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Wallpaper => tr("Wallpaper"),
         Island::ShowDesktop => tr("Show desktop"),
         Island::Desktops => tr("Virtual desktops"),
-        Island::Lyrics => tr("Spotify lyrics"),
+        Island::Lyrics => tr("Song lyrics"),
         Island::Settings => tr("Settings"),
         Island::Drop => tr("Timer"),
         Island::Files => tr("File tray"),
@@ -548,12 +548,17 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Make way for windows"), tr("Over tabs and buttons it becomes a line. Pointing, a new song or a notification brings it back"), my.shy, |c| c.island.shy ^= true);
         }
         Page::Music => {
-            l.section(tr("Spotify lyrics"));
+            l.section(tr("Song lyrics"));
             let (edge, apart) = (cfg.bar.edge, cfg.bar.pill_top());
             let at = [(tr("On the island"), LyricsAt::Island), (tr("On the bar"), LyricsAt::Bar), (tr("Off"), LyricsAt::Off)];
             l.tiles(tr("Where the lyrics are"), 3, 104.0, at.map(|(n, x)| tile(n, cfg.bar.lyrics_at == x, move |c| c.bar.lyrics_at = x, move |ui, r| sing(ui, r, edge, apart, x))).into());
             if cfg.bar.lyrics_at == LyricsAt::Island {
                 l.toggle(tr("Stay while it sings"), tr("Off: the island hides, point at the top edge to read along"), cfg.bar.lyrics_stay, |c| c.bar.lyrics_stay ^= true);
+            }
+            if cfg.bar.lyrics_at != LyricsAt::Off {
+                l.toggle(tr("Also for what plays in the browser"), tr("For YouTube and the like. The titles of what you watch there go to lrclib.net too"), cfg.feeds.browser_lyrics, |c| {
+                    c.feeds.browser_lyrics ^= true
+                });
             }
             l.note(tr("The song's title and artist are sent to lrclib.net"));
             l.section("Spotify");
@@ -611,8 +616,8 @@ fn rows(l: &mut List, p: Page) {
                     _ => tr("Still reading the disks, in the background").to_string(),
                 };
                 l.toggle(tr("On all disks"), &known, cfg.search.everywhere, |c| c.search.everywhere ^= true);
-                l.toggle(tr("Files I open often first"), tr("Switching it off forgets them"), cfg.search.often, |c| c.search.often ^= true);
             }
+            l.toggle(tr("Apps and files I open often first"), tr("Switching it off forgets them"), cfg.search.often, |c| c.search.often ^= true);
             l.section(tr("Start"));
             l.pick(tr("Columns"), "", picks!(cfg.search.start_cols, search.start_cols; "6" => 6, "7" => 7, "8" => 8, "9" => 9, "10" => 10));
             l.pick(
@@ -725,17 +730,27 @@ fn rows(l: &mut List, p: Page) {
         Page::Privacy => {
             l.section(tr("What stays here"));
             l.note(tr("There is no account and no tracking. Notes, clipboard and screen time live in one folder on this PC and are never sent anywhere."));
-            l.note(tr("The names of your files, and which ones you opened from the search, stay here too. Login codes are forgotten when Obar closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them."));
+            l.note(tr("The names of your files, which ones you opened from the search, and which apps you start stay here too. Login codes are forgotten when Obar closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them."));
             l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
+            if cfg.feeds.clipboard {
+                l.toggle(tr("Read the text in copied pictures"), tr("To find them by their words. Stays on this computer. Vietnamese comes out with mistakes"), cfg.feeds.read_pictures, |c| {
+                    c.feeds.read_pictures ^= true
+                });
+            }
             l.toggle(tr("Hide from screen sharing"), tr("You see the bar and the island, others do not. They are missing in your own screenshots too"), cfg.general.private, |c| {
                 c.general.private ^= true
             });
             l.section(tr("What goes online"));
             l.toggle(tr("Connect to the internet"), tr("Off: Obar itself asks nothing and sends nothing. Links still open in your browser"), cfg.general.online, |c| c.general.online ^= true);
             if cfg.general.online {
-                l.toggle(tr("Spotify lyrics"), tr("The song's title and artist are sent to lrclib.net"), cfg.may(Net::Lyrics), |c| {
+                l.toggle(tr("Song lyrics"), tr("The song's title and artist are sent to lrclib.net"), cfg.may(Net::Lyrics), |c| {
                     c.bar.lyrics_at = if c.bar.lyrics_at == LyricsAt::Off { LyricsAt::Island } else { LyricsAt::Off }
                 });
+                if cfg.may(Net::Lyrics) {
+                    l.toggle(tr("Also for what plays in the browser"), tr("For YouTube and the like. The titles of what you watch there go to lrclib.net too"), cfg.feeds.browser_lyrics, |c| {
+                        c.feeds.browser_lyrics ^= true
+                    });
+                }
                 l.toggle(tr("Find music"), tr("What you type goes to Spotify, or to Deezer, Apple and ListenBrainz"), cfg.feeds.songs, |c| c.feeds.songs ^= true);
                 l.toggle(tr("Look for new versions"), tr("Asks GitHub a few times a day; nothing is installed by itself"), cfg.general.updates, |c| c.general.updates ^= true);
                 l.button(tr("Weather and calendars"), tr("Open-Meteo, and the calendar addresses you add. Off until you choose them"), tr("Open"), Act::Open(What::Settings(Page::Feeds)));

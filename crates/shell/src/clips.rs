@@ -83,12 +83,38 @@ impl App {
             }
         }
         self.keep_as(c.kind, c.picture);
+        self.read_pictures();
         let Some(id) = self.st.stash.items.first().map(|i| i.id) else { return };
         if editing {
             self.sketch = Some(id);
         } else if let Some(p) = c.small.filter(|_| shot) {
             self.offer(id, p);
         }
+    }
+    /// Look for text in the pictures, one after the other.
+    pub fn read_pictures(&mut self) {
+        if self.reading || !self.st.cfg.feeds.clipboard || !self.st.cfg.feeds.read_pictures {
+            return;
+        }
+        let Some((id, path)) = self.st.stash.unread() else { return };
+        self.reading = true;
+        let link = self.link.clone();
+        util::thread("read", move || {
+            // Where Windows cannot read, the pictures wait for a day when it can.
+            let text = smooth_platform::read::able().then(|| smooth_platform::read::text(&path).unwrap_or_default());
+            link.send(crate::jobs::Msg::Read(id, text));
+        });
+    }
+    pub fn picture_read(&mut self, id: u64, text: Option<String>) {
+        self.reading = false;
+        let Some(text) = text.filter(|_| self.st.cfg.feeds.read_pictures) else { return };
+        self.st.stash.set_seen(id, &text);
+        self.unsaved.stash = true;
+        self.after(Tick::Save, 500);
+        if self.panel() == Some(&What::Clips) {
+            self.list_clips();
+        }
+        self.read_pictures();
     }
     pub fn keep(&mut self, k: StashKind) {
         self.keep_as(k, None);
@@ -161,6 +187,7 @@ impl App {
         self.st.clip_cat_adding = false;
         self.st.now = util::local_now();
         self.sort_clips(Sort::All);
+        self.read_pictures();
         self.set_field(Some(Field::Clips));
     }
     pub fn sort_clips(&mut self, s: Sort) {
@@ -442,7 +469,7 @@ impl App {
 
     pub fn take_out(&mut self, id: u64, scale: f32) {
         let item = match self.of_pile(id) {
-            Some(f) => StashItem { id, at: 0, pinned: false, kind: StashKind::Files(f), picture: None, category: None, note: None },
+            Some(f) => StashItem { id, at: 0, pinned: false, kind: StashKind::Files(f), picture: None, category: None, note: None, seen: None },
             None => match self.st.stash.get(id) {
                 Some(i) => i.clone(),
                 None => return,

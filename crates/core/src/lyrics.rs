@@ -7,6 +7,111 @@ pub struct Line {
     pub text: String,
 }
 
+/// Whose words are wanted.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Song {
+    pub title: String,
+    pub artist: String,
+    /// From something that is not a list of songs: only a version of just this length can be trusted.
+    pub guess: bool,
+}
+
+/// Is this id of the media controls a browser? There anything can play, and its title is nobody's business.
+pub fn is_browser(app: &str) -> bool {
+    const NAMES: [&str; 20] = [
+        "chrome",
+        "chromium",
+        "msedge",
+        "microsoftedge",
+        "firefox",
+        "brave",
+        "opera",
+        "vivaldi",
+        "coccoc",
+        "browser",
+        "arc.exe",
+        "thecompany",
+        "zen",
+        "librewolf",
+        "waterfox",
+        "floorp",
+        "thorium",
+        "whale",
+        "yandex",
+        "duckduckgo",
+    ];
+    let low = app.to_lowercase();
+    // `ZenMusic` or `Zune` are none, so the short one has to stand by itself.
+    let has = |n: &str| if n == "zen" { low.split(|c: char| !c.is_alphanumeric()).any(|p| p == n) } else { low.contains(n) };
+    // Firefox and its relatives go by a number made of the folder they are in.
+    NAMES.iter().any(|n| has(n)) || (15..=16).contains(&app.len()) && app.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// The song behind what a program says it plays, or `None` if it is not to be looked for. `browsers`: also there.
+pub fn wanted(app: &str, title: &str, artist: &str, duration: f64, browsers: bool) -> Option<Song> {
+    let (title, artist) = (title.trim(), artist.trim());
+    if title.is_empty() {
+        return None;
+    }
+    if app.to_lowercase().contains("spotify") {
+        return Some(Song { title: title.into(), artist: artist.into(), guess: false });
+    }
+    let browser = is_browser(app);
+    // Without a length there is no telling which version it is, and films and podcasts are longer.
+    if browser && !browsers || !(45.0..=900.0).contains(&duration) {
+        return None;
+    }
+    if !browser && !artist.is_empty() {
+        return Some(Song { title: title.into(), artist: artist.into(), guess: false });
+    }
+    let (title, artist) = video(title, artist);
+    (!title.is_empty() && !artist.is_empty()).then_some(Song { title, artist, guess: true })
+}
+
+/// `Artist - Song (Official Video)`, as videos are called, and the channel they are on.
+fn video(title: &str, channel: &str) -> (String, String) {
+    const NOISE: [&str; 17] =
+        ["official", "m/v", "mv", "lyric", "lyrics", "video", "audio", "visualizer", "visualiser", "karaoke", "remaster", "remastered", "hd", "4k", "teaser", "ost", "performance"];
+    let noise = |s: &str| s.to_lowercase().split(|c: char| !c.is_alphanumeric() && c != '/').any(|w| NOISE.contains(&w));
+    // What stands in brackets is about the video, not the song.
+    let (mut plain, mut deep) = (String::new(), 0);
+    for c in title.chars() {
+        match c {
+            '(' | '[' | '【' => deep += 1,
+            ')' | ']' | '】' => deep = (deep - 1).max(0),
+            c if deep == 0 => plain.push(c),
+            _ => {}
+        }
+    }
+    let plain = plain.replace(['|', '–', '—', '｜'], " - ");
+    let parts: Vec<&str> = plain.split(" - ").map(str::trim).filter(|p| !p.is_empty() && !noise(p)).collect();
+    let short = |s: &str| [" feat.", " ft.", " ft ", " Feat.", " Ft.", " FT."].iter().fold(s, |s, m| s.split(m).next().unwrap_or(s)).trim().to_string();
+    let channel = channel.trim_end_matches(" - Topic").trim_end_matches("VEVO").trim_end_matches(" Official").trim();
+    let plain = |s: &str| s.chars().map(crate::search::fold).filter(|c| c.is_alphanumeric()).collect::<String>();
+    let own = |s: &str| {
+        let (a, b) = (plain(s), plain(channel));
+        !a.is_empty() && !b.is_empty() && (a.contains(&b) || b.contains(&a))
+    };
+    match parts[..] {
+        [] => (String::new(), String::new()),
+        [t] => (short(t), channel.to_string()),
+        // The one that is called like the channel is the artist; else the first, as most do it.
+        [t, a, ..] if own(a) && !own(t) => (short(t), short(a)),
+        [a, t, ..] => (short(t), short(a)),
+    }
+}
+
+/// `searches` for a song that was only guessed: other cuts, with a scene before the music, would run ahead or behind.
+pub fn asks(s: &Song) -> Vec<(String, f64)> {
+    let mut all = searches(&s.title, &s.artist);
+    if s.guess {
+        // The title alone would find anybody's song.
+        all.pop();
+        all.iter_mut().for_each(|a| a.1 = 3.0);
+    }
+    all
+}
+
 /// What to ask, most exact first, with how far the length may be off. Spotify adds to titles what
 /// LRCLIB does not have (" - Remastered 2011", "(feat. …)") and lists every artist.
 pub fn searches(title: &str, artist: &str) -> Vec<(String, f64)> {
@@ -167,6 +272,39 @@ mod tests {
         assert_eq!(clean("Song - Remastered 2011"), "Song");
         assert_eq!(clean("Bài Hát (feat. Ai Đó)"), "Bài Hát");
         assert_eq!(searches("Song", "A").len(), 3);
+    }
+
+    #[test]
+    fn whose_words_are_looked_for() {
+        let song = |t: &str, a: &str, guess| Some(Song { title: t.into(), artist: a.into(), guess });
+        assert_eq!(wanted("Spotify.exe", "T", "A", 0.0, false), song("T", "A", false));
+        assert_eq!(wanted("com.vng.zingmp3", "T", "A", 200.0, false), song("T", "A", false));
+        assert_eq!(wanted("Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic", "A - T", "", 200.0, false), song("T", "A", true));
+        // No length, a film, and nothing to go by.
+        for (t, a, d) in [("T", "A", 0.0), ("T", "A", 5400.0), ("holiday.mp4", "", 200.0), ("", "A", 200.0)] {
+            assert_eq!(wanted("vlc.exe", t, a, d, true), None, "{t}");
+        }
+        // Browsers only if somebody said so.
+        for app in ["MSEdge", "Chrome", "308046B0AF4A39CB", "Brave", "CocCocBrowser", "Chrome._crx_cinhimbnkkaeohfgghhklpknlkffjgod"] {
+            assert_eq!(wanted(app, "A - T", "A", 200.0, false), None, "{app}");
+            assert_eq!(wanted(app, "A - T", "A", 200.0, true), song("T", "A", true), "{app}");
+        }
+        assert!(!is_browser("Spotify.exe") && !is_browser("com.vng.zingmp3") && !is_browser("ZenMusic") && !is_browser("AppleInc.AppleMusicWin_nzyj5cx40ttqa!App"));
+    }
+    #[test]
+    fn songs_behind_the_names_of_videos() {
+        for (title, channel, t, a) in [
+            ("Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)", "Rick Astley", "Never Gonna Give You Up", "Rick Astley"),
+            ("Hãy Trao Cho Anh | Sơn Tùng M-TP ft. Snoop Dogg | Official MV", "Sơn Tùng M-TP Official", "Hãy Trao Cho Anh", "Sơn Tùng M-TP"),
+            ("Đen - Mang Tiền Về Cho Mẹ ft. Nguyên Thảo (M/V)", "Đen Vâu Official", "Mang Tiền Về Cho Mẹ", "Đen"),
+            ("Yellow", "Coldplay - Topic", "Yellow", "Coldplay"),
+            ("Hello [Official Music Video]", "AdeleVEVO", "Hello", "Adele"),
+            ("Heroes - Remastered 2017", "David Bowie", "Heroes", "David Bowie"),
+        ] {
+            assert_eq!(video(title, channel), (t.to_string(), a.to_string()), "{title}");
+        }
+        let guess = Song { title: "T".into(), artist: "A".into(), guess: true };
+        assert!(asks(&guess).iter().all(|a| a.1 <= 3.0) && asks(&guess).len() < asks(&Song { guess: false, ..guess.clone() }).len());
     }
 
     #[test]

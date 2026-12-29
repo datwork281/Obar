@@ -147,6 +147,14 @@ goes back to where it was before Start.
 of its own, so that the file can have a name that says something wherever it is dragged to. The folder is named after the
 picture, so the same one is never there twice. There is room for 60 pictures and 150 other things; what is kept for good does not count.
 
+Copied pictures are read by `platform/read.rs` with the engine of Windows, one at a time on a thread of its own, when one is copied or the list
+opens. The text is kept with the picture; an empty one means there was none, so it is not read again. Windows has no engine for Vietnamese, and
+the one for English gets many of its letters wrong.
+
+Whose lyrics are looked for is decided in `core/lyrics.rs` (`wanted`). Spotify is trusted. Other players have to say how long the song is.
+Browsers are off until somebody switches them on, because a title there tells what is watched; their titles are taken apart, and only a version
+within three seconds counts.
+
 Pasting is a short wait rather than an action. The thing goes on the clipboard, the window from before gets the keyboard back, and Ctrl+V is only
 pressed once that window has had it for a moment and *every key is up*. An Enter still held down would repeat in the other window, and in a chat that
 sends the message. If the window does not come, or runs as administrator, it stays with copying, and the pill says so.

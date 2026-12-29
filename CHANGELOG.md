@@ -10,6 +10,9 @@ those who use Obar: what they will notice, in plain words.
 - Settings, Start and all other panels can be read over a white window too, however clear the glass is set.
 - The bar gets darker by itself over something bright, so that the clock and the icons can be read. Over dark windows it is as clear as you set it.
 - The shadow around the bar and the island is thinner and lighter.
+- Search forgives a slip of the fingers: `chorme` finds Chrome. Apps you open often move up. What you open stays on this PC, and can be switched off in Settings, Start and search.
+- Lyrics for other music apps too, not only Spotify, as long as the app says how long the song is. For YouTube and other pages in the browser, switch it on in Settings, Music and lyrics.
+- Copied pictures can be found by the words in them, and their text can be copied. Windows reads them on this PC. Vietnamese comes out with mistakes. It can be switched off in Settings, Privacy.
 
 ## 0.2.0
 - Files are found on all disks, not only where Windows keeps an index. The first time Obar reads the disks in the background. It can be switched off in Settings, Search.

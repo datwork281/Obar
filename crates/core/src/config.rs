@@ -461,6 +461,10 @@ pub struct Feeds {
     pub spotify: String,
     /// Look for songs with what is typed on the stage.
     pub songs: bool,
+    /// Look for the words of what plays in a browser too, which tells what is watched there.
+    pub browser_lyrics: bool,
+    /// Read the text in copied pictures, to find them by it.
+    pub read_pictures: bool,
 }
 
 /// What this program goes online for.
@@ -697,7 +701,7 @@ impl Default for Games {
 }
 impl Default for Feeds {
     fn default() -> Self {
-        Self { github: String::new(), calendars: vec![], clipboard: true, spotify: String::new(), songs: true }
+        Self { github: String::new(), calendars: vec![], clipboard: true, spotify: String::new(), songs: true, browser_lyrics: false, read_pictures: true }
     }
 }
 

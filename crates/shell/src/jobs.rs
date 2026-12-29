@@ -24,7 +24,8 @@ pub enum Msg {
     Under((isize, bool)),
     Key(os::keys::Key),
     Track(Option<os::media::Track>),
-    Lyrics(String, Option<Vec<smooth_core::lyrics::Line>>),
+    /// The song, the length it was looked for with, and its words.
+    Lyrics(String, f64, Option<Vec<smooth_core::lyrics::Line>>),
     Players(Vec<os::media::Player>),
     Levels([f32; os::audio::BANDS]),
     Sound(os::audio::Sound),
@@ -44,6 +45,8 @@ pub enum Msg {
     Windows(os::wins::Change),
     Stats(os::stats::Stats, Option<Vec<os::stats::Process>>),
     Copied(Copied),
+    /// The text in a picture of the stash. `None`: Windows cannot read here.
+    Read(u64, Option<String>),
     /// The pointer moves with something dragged out of the stash.
     Dragged,
     /// It has been let go; `true` when somebody took it.

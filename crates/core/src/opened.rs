@@ -1,4 +1,5 @@
-//! Which files were opened from the search, so that those used often come first. Stays on this computer.
+//! Which files were opened from the search and which apps were started, so that those used often come first. Stays on
+//! this computer.
 use crate::names::Query;
 use serde::{Deserialize, Serialize};
 
@@ -35,6 +36,12 @@ impl Opened {
             self.0.truncate(MOST);
         }
     }
+    /// How much sooner an app is found because it is used often, for `search::score`: enough to pass one that fits a step
+    /// better, after a dozen times.
+    pub fn favour(&self, id: &str, now: i64) -> i32 {
+        let used = self.0.iter().find(|o| o.path.eq_ignore_ascii_case(id)).map_or(0.0, |o| o.weight(now));
+        (240.0 * (1.0 - 0.5f64.powf(used / 4.0))) as i32
+    }
     /// Those that fit, the ones used most first: path, and whether it is a folder.
     pub fn find(&self, q: &str, now: i64, max: usize) -> Vec<(String, bool)> {
         let Some(q) = Query::new(q) else { return vec![] };
@@ -61,6 +68,19 @@ mod tests {
         assert_eq!(o.find("plan", 180 * DAY, 9)[0].0, r"D:\plan.txt");
         assert_eq!(o.find("plan", 180 * DAY, 9).len(), 2);
         assert!(o.find("else", 0, 9).is_empty() && o.find("", 0, 9).is_empty());
+    }
+    #[test]
+    fn apps_that_are_used_come_first() {
+        let mut o = Opened::default();
+        assert_eq!(o.favour("code", 0), 0);
+        o.open("code", false, 0);
+        let once = o.favour("CODE", 0);
+        for _ in 0..15 {
+            o.open("code", false, 0);
+        }
+        let often = o.favour("code", 0);
+        assert!(once > 0 && once < 60 && often > 200 && often < 240, "{once} {often}");
+        assert!(o.favour("code", 365 * DAY) < 5, "what is no longer used is forgotten");
     }
     #[test]
     fn does_not_grow_for_ever() {

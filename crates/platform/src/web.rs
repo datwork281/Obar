@@ -218,4 +218,20 @@ mod tests {
         assert!(fetch("http://example.com/a", 10, |_| {}).is_err());
         assert!(fetch("", 10, |_| {}).is_err());
     }
+    #[test]
+    #[ignore = "needs the internet"]
+    fn words_for_videos() {
+        use smooth_core::lyrics::{asks, pick, wanted};
+        for (app, title, artist, length) in [
+            ("MSEdge", "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)", "Rick Astley", 213.0),
+            ("MSEdge", "Yellow", "Coldplay - Topic", 267.0),
+            ("MSEdge", "Hãy Trao Cho Anh | Sơn Tùng M-TP ft. Snoop Dogg | Official MV", "Sơn Tùng M-TP Official", 245.0),
+            ("com.vng.zingmp3", "Lạc Trôi", "Sơn Tùng M-TP", 233.0),
+            ("MSEdge", "How to fix a bicycle wheel", "Bike Channel", 420.0),
+        ] {
+            let song = wanted(app, title, artist, length, true).unwrap();
+            let found = asks(&song).into_iter().map(|(url, within)| pick(&get(&url).unwrap_or_default(), length, within)).find(|l| !l.is_empty());
+            println!("{} / {} -> {:?}", song.title, song.artist, found.map(|l| l.len()));
+        }
+    }
 }

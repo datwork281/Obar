@@ -268,6 +268,8 @@ pub struct App {
     pub pasting: Option<crate::clips::Pasting>,
     pub flight: Option<crate::clips::Flight>,
     pub shots: smooth_core::stash::ShotOffers,
+    /// A picture is being read.
+    pub reading: bool,
     /// What Windows shows the volume in, and whether the pill does it instead.
     bubble: (isize, smooth_core::bubble::Bubble),
     /// The last version of a screenshot that is being drawn on.
@@ -327,6 +329,7 @@ impl App {
         st.stash = store::load(&file("stash.json"));
         st.shifts = store::load(&file("lyrics.json"));
         st.used = store::load(&file("opened.json"));
+        st.launched = store::load(&file("launched.json"));
         st.pile = store::load(&file("tray.json"));
         st.pile.retain(|f| std::path::Path::new(f).exists());
         st.screen = store::load(&file("screen.json"));
@@ -404,6 +407,7 @@ impl App {
             pasting: None,
             flight: None,
             shots: Default::default(),
+            reading: false,
             bubble: Default::default(),
             sketch: None,
             taking: None,
@@ -468,22 +472,29 @@ impl App {
             None => self.timers.push((t, when)),
         }
     }
-    /// Ask for the words of a new song in Spotify.
+    /// Ask for the words of a new song.
     fn lyrics_for_track(&mut self) {
         if !self.st.cfg.may(Net::Lyrics) {
             return;
         }
-        let Some(t) = self.st.track.as_ref().filter(|t| t.app.to_lowercase().contains("spotify") && !t.title.is_empty()) else { return };
+        let (Some(t), Some(wanted)) = (&self.st.track, self.st.wanted()) else {
+            // It may have been wanted until now.
+            if self.st.lyrics.take().is_some() {
+                self.dirty |= topic::MEDIA | topic::LYRICS | topic::STAGE;
+            }
+            return;
+        };
         let song = crate::state::song(t);
-        if self.st.lyrics.as_ref().is_some_and(|l| l.0 == song) {
+        let found = self.st.lyrics.as_ref().is_some_and(|l| !l.1.is_empty());
+        if self.st.lyrics.as_ref().is_some_and(|l| l.0 == song) && (found || (t.duration - self.st.lyrics_length).abs() < 1.5) {
             if !self.waiting(Tick::Lyrics) {
                 self.after(Tick::Lyrics, 0);
             }
             return;
         }
-        let (searches, duration) = (smooth_core::lyrics::searches(&t.title, &t.artist), t.duration);
+        let (searches, duration) = (smooth_core::lyrics::asks(&wanted), t.duration);
         self.st.lyrics = Some((song.clone(), vec![]));
-        self.st.lyrics_asked = true;
+        (self.st.lyrics_asked, self.st.lyrics_length) = (true, duration);
         let link = self.link.clone();
         util::thread("lyrics", move || {
             let (mut lines, mut answered) = (vec![], false);
@@ -496,7 +507,7 @@ impl App {
                     }
                 }
             }
-            link.send(Msg::Lyrics(song, answered.then_some(lines)));
+            link.send(Msg::Lyrics(song, duration, answered.then_some(lines)));
         });
     }
     pub fn after(&mut self, t: Tick, ms: u64) {
@@ -1131,6 +1142,11 @@ impl App {
     }
     /// The icon hops until the app has a new window, or it takes too long.
     pub fn starts(&mut self, id: &str) {
+        if self.st.cfg.search.often {
+            self.st.launched.open(id, false, util::now());
+            self.unsaved.opened = true;
+            self.after(Tick::Save, 400);
+        }
         let had = self.open_windows(id);
         self.starting.retain(|s| s.0 != id);
         // An app that is open already may only come to the front.
@@ -1203,9 +1219,9 @@ impl App {
                 self.dirty |= topic::MEDIA;
                 self.lyrics_for_track();
             }
-            Msg::Lyrics(song, lines) => {
+            Msg::Lyrics(song, duration, lines) => {
                 // An answer about a song that is over is of no use.
-                if st.lyrics.as_ref().is_some_and(|l| l.0 == song) {
+                if st.lyrics.as_ref().is_some_and(|l| l.0 == song) && st.lyrics_length == duration {
                     st.lyrics_asked = false;
                     // No answer at all, as with no network: ask again at the next chance.
                     st.lyrics = lines.map(|l| (song, l));
@@ -1359,6 +1375,7 @@ impl App {
                 self.dirty |= topic::STATS;
             }
             Msg::Copied(c) => self.copied(c),
+            Msg::Read(id, text) => self.picture_read(id, text),
             Msg::Dragged => self.drag_on(),
             Msg::Taken(yes) => self.taken(yes),
             Msg::NotOpened(name) => self.say(tr("That did not work"), &name),
@@ -3054,14 +3071,22 @@ impl App {
                 self.say(tr("That did not work"), tr("Windows does not hide windows from sharing on this computer"));
             }
         }
-        if was.bar.lyrics_at != now.bar.lyrics_at {
+        if (was.bar.lyrics_at, was.feeds.browser_lyrics) != (now.bar.lyrics_at, now.feeds.browser_lyrics) {
             self.lyrics_for_track();
+        }
+        if was.feeds.read_pictures != now.feeds.read_pictures {
+            if now.feeds.read_pictures {
+                self.read_pictures();
+            } else {
+                self.st.stash.forget_seen();
+                self.unsaved.stash = true;
+            }
         }
         if (was.search.files, was.search.everywhere) != (now.search.files, now.search.everywhere) {
             self.names();
         }
-        if !now.search.often && !self.st.used.is_empty() {
-            self.st.used = Default::default();
+        if !now.search.often && !(self.st.used.is_empty() && self.st.launched.is_empty()) {
+            (self.st.used, self.st.launched) = Default::default();
             self.unsaved.opened = true;
         }
         let hours = |c: &Config| (c.alerts.quiet_hours, c.alerts.quiet_from, c.alerts.quiet_to);
@@ -3153,6 +3178,7 @@ impl App {
         }
         if u.opened {
             ok &= store::save(&file("opened.json"), &st.used).is_ok();
+            ok &= store::save(&file("launched.json"), &st.launched).is_ok();
         }
         if !ok {
             // The disk may be full or busy; what is not written yet is not forgotten.

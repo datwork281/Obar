@@ -67,7 +67,7 @@ fn word_score(q: &[char], low: &[char], start: &dyn Fn(usize) -> bool) -> Option
     if n < 3 {
         return None;
     }
-    (0..low.len())
+    let in_order = (0..low.len())
         .filter(|&i| low[i] == q[0] && start(i))
         .filter_map(|s| {
             let (mut at, mut gaps) = (s, 0i32);
@@ -78,7 +78,23 @@ fn word_score(q: &[char], low: &[char], start: &dyn Fn(usize) -> bool) -> Option
             }
             (gaps <= n as i32).then_some(200 - gaps * 15)
         })
-        .max()
+        .max();
+    in_order.or_else(|| (0..low.len()).any(|i| start(i) && slip(q, &low[i..])).then_some(SLIP))
+}
+
+/// What a word with a slip in it is worth: less than anything that fits, more than asking the web.
+const SLIP: i32 = 90;
+/// Does `name` begin with `q`, but for one slip of the fingers: two letters swapped, one wrong, missing or too many?
+/// The first letter has to be right. Of short words only swapped letters are forgiven, or everything would look alike.
+fn slip(q: &[char], name: &[char]) -> bool {
+    let n = q.len();
+    if n < 4 || q.first() != name.first() || !q.iter().all(|c| c.is_alphabetic()) {
+        return false;
+    }
+    let Some(i) = (0..n).find(|&i| name.get(i) != Some(&q[i])) else { return true };
+    let rest = |of: &[char], from: usize| name.get(from..).is_some_and(|r| r.starts_with(of));
+    let swapped = i + 1 < n && name.get(i) == Some(&q[i + 1]) && name.get(i + 1) == Some(&q[i]) && rest(&q[i + 2..], i + 2);
+    swapped || n > 4 && (rest(&q[i + 1..], i + 1) && i < name.len() || rest(&q[i + 1..], i) || rest(&q[i..], i + 1))
 }
 
 /// `yt lofi` and friends. Returns the label and the address.
@@ -367,6 +383,29 @@ mod tests {
         assert_eq!(best("qqq", &apps), None);
         assert_eq!(best("", &apps), None);
         assert!(score("steam", "Steam") > score("steam", "Steam Support Center"));
+    }
+    #[test]
+    fn a_slip_of_the_fingers_is_forgiven() {
+        for (typed, name) in [
+            ("chorme", "Google Chrome"),
+            ("chrpme", "Google Chrome"),
+            ("chroome", "Google Chrome"),
+            ("ntoepad", "Notepad"),
+            ("sptoi", "Spotify"),
+            ("telgeram", "Telegram"),
+            ("wrod", "Word"),
+            ("visaul code", "Visual Studio Code"),
+        ] {
+            let found = score(typed, name);
+
+            assert!(found.is_some_and(|s| s > 40), "{typed}: {found:?}");
+        }
+        for (typed, name) in [("work", "Word"), ("mail", "Main"), ("hcrome", "Chrome"), ("chxxme", "Chrome"), ("2024x", "2025x"), ("qq", "Qt")] {
+            assert_eq!(score(typed, name), None, "{typed}");
+        }
+        // What really fits stays in front.
+        assert_eq!(best("steam", &["Stream Deck", "Steam"]), Some("Steam"));
+        assert!(score("dscrd", "Discord") > score("dicsord", "Discord"));
     }
     #[test]
     fn accents_need_not_be_typed() {

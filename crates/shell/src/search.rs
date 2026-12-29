@@ -224,11 +224,14 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     if let Some((name, url)) = search::shortcut(q) {
         v.push(hit(&format!("{}: {}", name, words[1..].join(" ")), "", IconRef::Glyph(g::GLOBE), tr("Web"), Act::Url(url), 950));
     }
+    let now = smooth_platform::util::now();
     for a in &st.apps {
         if let Some(s) = search::score(q, &a.name) {
             // Something already open or pinned is more likely to be meant.
             let known = st.tasks.iter().any(|t| t.id == a.id) as i32 * 25;
-            v.push(app_hit(st, &a.id, s + known));
+            let often = if st.cfg.search.often { st.launched.favour(&a.id, now) } else { 0 };
+            // Only the very same name is a better answer than habit.
+            v.push(app_hit(st, &a.id, if s >= 990 { s + known + often } else { (s + known + often).min(985) }));
         }
     }
     let commands: [(&'static str, char, Act); 15] = [
@@ -373,6 +376,18 @@ mod tests {
         assert_eq!(first("shut"), "Shut down");
         assert_eq!(first("how tall is the eiffel tower"), "how tall is the eiffel tower");
         assert!(results(&st, "  ").is_empty());
+    }
+    #[test]
+    fn habit_decides_between_apps() {
+        let mut st = state();
+        let first = |st: &State, q: &str| results(st, q)[0].title.clone();
+        assert_eq!((first(&st, "not"), first(&st, "ntoion")), ("Notion".into(), "Notion".into()));
+        for _ in 0..5 {
+            st.launched.open("notepad", false, smooth_platform::util::now());
+        }
+        assert_eq!((first(&st, "not"), first(&st, "notion")), ("Notepad".into(), "Notion".into()));
+        st.cfg.search.often = false;
+        assert_eq!(first(&st, "not"), "Notion");
     }
     #[test]
     fn an_app_can_be_found_and_removed() {

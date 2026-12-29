@@ -22,6 +22,7 @@ pub mod phone;
 pub mod popups;
 pub mod power;
 pub mod privacy;
+pub mod read;
 pub mod reply;
 mod shot;
 pub mod songs;

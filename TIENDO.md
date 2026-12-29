@@ -10,17 +10,25 @@
 - Clippy sạch, đã chạy `cargo fmt`.
 - Bảng có chữ (Cài đặt, Start, ...) tự đậm lên đủ để chữ phụ đạt tương phản 4,5:1 trên mọi nền. Thanh giữ độ trong người dùng chọn, nhưng với giao diện tối thì phần nền sáng phía sau bị chặn trần độ sáng (compositor tự làm, không chụp màn hình).
 - Bóng quanh thanh ngắn và nhạt hơn khoảng một nửa; bóng của bảng giữ nguyên.
+- Tìm app: chịu một lỗi gõ (đổi chỗ, sai, thiếu, thừa một chữ; chữ đầu phải đúng). App mở từ Obar được nhớ trong `launched.json`, hay mở thì lên trên; chung công tắc với tập tin hay mở.
+- Lời nhạc cho app khác Spotify nếu app cho biết độ dài. Trình duyệt mặc định tắt, vì tên video được gửi tới LRCLIB; chỉ nhận lời khớp độ dài trong 3 giây.
+- Đọc chữ trong ảnh đã chép bằng `Windows.Media.Ocr` (`platform/read.rs`), để tìm và chép. Windows không có bộ đọc tiếng Việt: ảnh tiếng Việt sai nhiều chữ.
 - Bộ cài dùng stub x86, vì NSIS cho Windows không có stub 64-bit.
 
 **Đã kiểm trên Windows 11**
-- 369 test qua, 15 test bị bỏ qua (`#[ignore]`, phải chạy tay).
+- 377 test qua, 17 test bị bỏ qua (`#[ignore]`, phải chạy tay).
 - `--try`, dữ liệu riêng: tắt mạng thì không có kết nối nào; bật thì có một kết nối tới GitHub. Mỗi bản đo một lần khoảng 37 giây, CPU 0,3 đến 0,7% của một nhân.
 - `--quit` trả mã 0.
 - Chế độ thật, một màn hình, dữ liệu riêng, mỗi cách một lần: `taskkill /F`, `taskkill /F /T` và `--quit`. Cả ba lần taskbar ẩn được, rồi hiện lại sau khoảng 0,1 giây; hiệu ứng thu nhỏ của Windows cũng được trả lại.
 - Cài đặt trên cửa sổ trắng, giao diện tối, kính trong nhất: chụp màn hình bản cũ và mới để so, chữ đọc được.
 - Thanh trên nền trắng, tối, nửa trắng nửa tối: nền trắng thì đậm lên, nền tối thì màu nền thanh giống hệt bản trước. Kính "Hình nền" cũng đã thử.
+- Bản `--try`: gõ `calcualtor` ra Calculator đứng đầu; hai ảnh trong bảng tạm được đọc và lưu; gõ `invoice` ra đúng ảnh, có nút chép chữ.
+- Đọc 4 ảnh mẫu: khoảng 0,3 giây mỗi ảnh; tiếng Anh gần đúng hết, tiếng Việt sai nhiều.
+- Hỏi LRCLIB thật với tên mẫu của 3 video, 1 bài Zing MP3 và 1 video không phải nhạc: 4 bài có lời, video kia không có.
 
 **Chưa kiểm**
+- Lời nhạc khi thật sự đang phát trên YouTube, Zing MP3 hay app khác: mới thử bằng tên và độ dài mẫu.
+- Bấm nút chép chữ trong ảnh, và chép một ảnh mới từ app khác khi Obar đang chạy.
 - Giao diện sáng trên nền tối: mới kiểm bằng test, chưa nhìn trên màn hình.
 - Phím Win ở chế độ thật.
 - Khôi phục khi taskbar Windows đặt luôn hiện: máy thử đang đặt tự ẩn. Nhiều màn hình cũng chưa thử.

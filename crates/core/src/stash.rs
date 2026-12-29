@@ -59,6 +59,9 @@ pub struct StashItem {
     pub category: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// The text in the picture. `None`: nobody has looked yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<String>,
 }
 
 /// A part of the list.
@@ -143,7 +146,15 @@ impl StashItem {
             t += "\n";
             t += note;
         }
+        if let Some(seen) = &self.seen {
+            t += "\n";
+            t += seen;
+        }
         t.chars().map(fold).collect()
+    }
+    /// The text in the picture, if there is any.
+    pub fn read(&self) -> Option<&str> {
+        self.seen.as_deref().filter(|s| !s.is_empty())
     }
     fn weight(&self) -> u64 {
         match &self.kind {
@@ -222,7 +233,7 @@ impl Stash {
             Some(i) => self.items.remove(i),
             None => {
                 self.next += 1;
-                StashItem { id: self.next, at, pinned: false, kind, picture: None, category: None, note: None }
+                StashItem { id: self.next, at, pinned: false, kind, picture: None, category: None, note: None, seen: None }
             }
         };
         new.at = at;
@@ -322,6 +333,22 @@ impl Stash {
         if let Some(item) = self.items.iter_mut().find(|i| i.id == id) {
             item.note = clean;
         }
+    }
+    /// The newest picture whose text nobody has looked for: its number and its file.
+    pub fn unread(&self) -> Option<(u64, String)> {
+        self.items.iter().filter(|i| i.seen.is_none()).find_map(|i| match &i.kind {
+            StashKind::Image(p) => Some((i.id, p.clone())),
+            _ => None,
+        })
+    }
+    pub fn set_seen(&mut self, id: u64, text: &str) {
+        const MOST: usize = 10_000;
+        if let Some(i) = self.items.iter_mut().find(|i| i.id == id) {
+            i.seen = Some(text.trim().chars().take(MOST).collect());
+        }
+    }
+    pub fn forget_seen(&mut self) {
+        self.items.iter_mut().for_each(|i| i.seen = None);
     }
     /// What fits a query, pinned ones first, then the newest. Every word has to be in there somewhere.
     pub fn find(&self, query: &str, sort: Sort) -> Vec<u64> {
@@ -444,13 +471,32 @@ mod tests {
     }
     #[test]
     fn knows_what_it_is() {
-        let of = |k| StashItem { id: 1, at: 0, pinned: false, kind: k, picture: None, category: None, note: None };
+        let of = |k| StashItem { id: 1, at: 0, pinned: false, kind: k, picture: None, category: None, note: None, seen: None };
         assert_eq!(of(text(" https://a.example/x \n")).link(), Some("https://a.example/x"));
         assert_eq!(of(text("see https://a.example/x")).link(), None);
         assert!(of(text("#7aa2f7")).color().is_some() && of(text("#7aa2f")).color().is_none() && of(text("#general")).color().is_none());
         assert_eq!(of(text("  one\r\n\ttwo  ")).line(), "one two");
         assert_eq!(of(StashKind::Files(vec!["a.txt".into(), "b.png".into()])).face(), Some("b.png"));
         assert!(is_picture(r"C:\a.b\c.PnG") && !is_picture(r"C:\a.png\c") && !is_picture("png"));
+    }
+    #[test]
+    fn text_in_pictures_is_found() {
+        let mut s = Stash::default();
+        for p in ["old.png", "new.png"] {
+            s.push(StashKind::Image(p.into()), 1, None);
+        }
+        s.push(text("words"), 2, None);
+        assert_eq!(s.unread(), Some((2, "new.png".into())));
+        s.set_seen(2, " Hóa đơn tiền điện\n");
+        assert_eq!((s.find("hoa don", Sort::All), s.get(2).unwrap().read()), (vec![2], Some("Hóa đơn tiền điện")));
+        // One without text is not looked at again.
+        s.set_seen(1, "");
+        assert_eq!((s.unread(), s.get(1).unwrap().read()), (None, None));
+        // Nor one that is copied again.
+        s.push(StashKind::Image("new.png".into()), 3, None);
+        assert_eq!(s.unread(), None);
+        s.forget_seen();
+        assert!(s.unread().is_some() && s.find("hoa don", Sort::All).is_empty());
     }
     #[test]
     fn screenshots() {

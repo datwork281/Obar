@@ -694,7 +694,9 @@ impl App {
             Act::Copy(t) => {
                 if self.copy(&t) {
                     self.close(true);
-                    self.say(tr("Copied"), &t);
+                    // The text of a picture can be a whole page.
+                    let short: String = t.chars().take(120).collect();
+                    self.say(tr("Copied"), &short);
                 }
             }
             Act::Town(t) => {

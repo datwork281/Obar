@@ -706,8 +706,12 @@ pub struct State {
     pub hauling: bool,
     /// They are on their way.
     pub lyrics_asked: bool,
+    /// How long the song was said to be when they were asked for. Browsers name the next one before they know.
+    pub lyrics_length: f64,
     pub shifts: smooth_core::lyrics::Shifts,
     pub used: smooth_core::opened::Opened,
+    /// The apps that were started from here.
+    pub launched: smooth_core::opened::Opened,
     /// The words on the stage stay where somebody has scrolled them until then.
     pub looking_until: Option<Instant>,
     pub drafts: BTreeMap<Field, TextBox>,
@@ -910,8 +914,10 @@ impl State {
             pile_until: None,
             hauling: false,
             lyrics_asked: false,
+            lyrics_length: 0.0,
             shifts: Default::default(),
             used: Default::default(),
+            launched: Default::default(),
             looking_until: None,
             drafts: Default::default(),
             field: None,
@@ -1065,9 +1071,13 @@ impl State {
     pub fn song_panel(&self) -> What {
         What::Stage
     }
-    /// Words can only be had for what Spotify plays, and only if they are wanted.
+    /// The song whose words are to be shown, if what plays is one and they are wanted.
+    pub fn wanted(&self) -> Option<smooth_core::lyrics::Song> {
+        let t = self.track.as_ref().filter(|_| self.cfg.bar.lyrics_at != smooth_core::config::LyricsAt::Off)?;
+        smooth_core::lyrics::wanted(&t.app, &t.title, &t.artist, t.duration, self.cfg.feeds.browser_lyrics)
+    }
     pub fn wordless(&self) -> bool {
-        self.cfg.bar.lyrics_at == smooth_core::config::LyricsAt::Off || self.track.as_ref().is_none_or(|t| !t.app.to_lowercase().contains("spotify"))
+        self.wanted().is_none()
     }
     /// Whether a chosen song is played by Spotify. Otherwise a page of YouTube Music shows it.
     pub fn spotify_plays(&self) -> bool {

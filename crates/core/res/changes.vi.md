@@ -5,6 +5,9 @@
 - Cài đặt, Start và mọi bảng khác đọc được cả khi nằm trên cửa sổ trắng, dù kính để trong tới đâu.
 - Thanh tự đậm lên khi nền phía sau sáng, để đọc được giờ và biểu tượng. Trên nền tối, thanh vẫn trong đúng mức bạn đặt.
 - Bóng quanh thanh và Island mỏng và nhạt hơn.
+- Tìm kiếm chịu được gõ nhầm một chỗ: `chorme` vẫn ra Chrome. Ứng dụng bạn hay mở tự lên trên. Dữ liệu này chỉ nằm trên máy, tắt được trong Cài đặt, Start và tìm kiếm.
+- Lời bài hát cho cả ứng dụng nhạc khác, không chỉ Spotify, miễn là ứng dụng đó cho biết độ dài bài. Với YouTube và trang khác trong trình duyệt, bật trong Cài đặt, Nhạc và lời.
+- Tìm được ảnh đã chép bằng chữ trong ảnh, và chép được chữ đó ra. Windows đọc ảnh ngay trên máy. Tiếng Việt sẽ sai nhiều chữ. Tắt được trong Cài đặt, Quyền riêng tư.
 
 ## 0.2.0
 - Tìm tệp trên mọi ổ đĩa, không chỉ nơi Windows lập chỉ mục. Lần đầu Obar đọc các ổ ngầm trong nền. Tắt được trong Cài đặt, Tìm kiếm.
