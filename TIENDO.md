@@ -1,5 +1,12 @@
 # Tiến độ
 
+## Dự định cho 0.1.1
+Dọn code, làm sau khi phát hành 0.1.0. Người dùng không thấy gì đổi. Làm từng phần, test qua mới sang phần sau. Không viết lại từ đầu.
+- Chia nhỏ `crates/shell/src/app.rs` (3.274 dòng): tách nhạc, thông báo, ẩn hiện thanh ra file riêng.
+- Thêm test cho `shell` (24.000 dòng, 57 test; `core` 10.000 dòng, 213 test): dời phần tính toán sang `core` rồi viết test ở đó.
+- Dọn dấu cũ của Smooth: `.github/announce.py` còn trỏ về kho và ảnh của Smooth; tên cửa sổ ngầm còn là `SmoothShell` (`win.rs`, `guard.rs`). Đổi tên cửa sổ thì phải thử nâng cấp từ 0.1.0, vì bản mới tìm bản cũ qua tên này.
+- Giữ nguyên: tên `smooth-*` trong code, ghi công Smooth, GPL-3.0.
+
 ## 0.1.0 (29-12-2026), bản phát hành đầu tiên
 Kho: `datwork281/Obar`. Số phiên bản đặt lại từ đầu: 0.1.0 này chính là 0.5.0 trong lịch sử git; 0.3.0 và 0.4.0 bên dưới là bản thử, chưa từng phát hành. Máy từng cài bản thử phải cài đè 0.1.0 bằng bộ cài thì mới nhận được các bản sau.
 
@@ -12,7 +19,7 @@ Kho: `datwork281/Obar`. Số phiên bản đặt lại từ đầu: 0.1.0 này c
 - 379 test qua, 16 bị bỏ qua. Clippy và fmt sạch.
 - Bản `--try` trên một desktop ẩn, dữ liệu riêng, chuột giả: gọi Island, thu khi chuột rời, kéo lên, khóa 5 giây, phải rời ra rồi vào lại, bấm lệch vài px vẫn mở bảng; xóa và hoàn tác một việc; về mặc định và hoàn tác ở trang Island.
 - Vẽ các màn hình mới ra file và xem bằng mắt.
-- GitHub tự kiểm tra lần đầu: định dạng, clippy và build qua; test `reads_follows_and_forgets` hỏng vì đọc cả ổ C: không kịp trong 60 giây. Nay test chỉ đọc một thư mục nhỏ; bản đọc cả ổ là test chạy tay. Chưa chạy lại trên GitHub, và các test sau nó (`shapes`, `shell`) chưa từng chạy ở đó.
+- GitHub tự kiểm tra lần đầu: định dạng, clippy và build qua; test `reads_follows_and_forgets` hỏng vì đọc cả ổ C: không kịp trong 60 giây. Nay test chỉ đọc một thư mục nhỏ; bản đọc cả ổ là test chạy tay. Đã đẩy lên và chạy lại: qua hết, kể cả `shapes` và `shell`.
 
 **Chưa kiểm**
 - Tiến độ tải với một lượt tải thật; mới vẽ bằng số mẫu.
