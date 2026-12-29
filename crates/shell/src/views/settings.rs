@@ -390,12 +390,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Week starts on Monday"), "", cfg.general.week_starts_monday, |c| c.general.week_starts_monday ^= true);
             l.section("Windows");
             l.switch(tr("Start with Windows"), "", st.autostart, Act::Autostart(!st.autostart));
-            l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
             l.toggle(tr("Step aside for games"), tr("Hides the bar in full-screen games. Win and Alt+Tab follow your shortcut settings"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
-            l.section(tr("Backup"));
-            l.button(tr("Save all settings"), tr("Into one file, with to-dos and events"), tr("Save…"), Act::BackupSave);
-            l.button(tr("Bring them back"), tr("Takes the place of the settings of now"), tr("Open…"), Act::BackupOpen);
-            l.note(tr("What you copied and passwords are not in the file. Addresses of private calendars are, so keep it to yourself."));
         }
         Page::Look => {
             l.section(tr("Colour sets"));
@@ -433,7 +428,7 @@ fn rows(l: &mut List, p: Page) {
                 tr("Live blurs what is behind; wallpaper costs less"),
                 picks!(cfg.look.glass, look.glass; tr("Live") => Glass::Live, tr("Wallpaper") => Glass::Wallpaper, tr("Solid") => Glass::Solid),
             );
-            l.field(tr("Typeface"), tr("An installed font; empty for the usual one"), Field::Font, "Be Vietnam Pro");
+            l.tiles(tr("Typeface"), 5, 66.0, Font::ALL.iter().map(|f| tile(f.name(), cfg.look.font == *f, move |c| c.look.font = *f, move |ui, r| specimen(ui, r, *f))).collect());
             l.section(tr("Windows opening and closing"));
             let kinds = [(tr("Pop"), WindowMotion::Pop), (tr("Glide"), WindowMotion::Glide), (tr("Off"), WindowMotion::Off)];
             l.tiles(tr("Window animation"), 3, 76.0, kinds.map(|(n, k)| tile(n, cfg.look.windows == k, move |c| c.look.windows = k, move |ui, r| flight(ui, r, k))).into());
@@ -507,7 +502,6 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Apps"));
             l.toggle(tr("A button for every window"), tr("With its title, side by side, instead of one icon for each app. Icons do not grow then"), cfg.bar.titles, |c| c.bar.titles ^= true);
             l.toggle(tr("Badges and progress"), tr("What apps put on their icon: unread messages, how far a download is"), cfg.bar.badges, |c| c.bar.badges ^= true);
-            l.toggle(tr("Middle-click to close an app"), tr("Closes all its windows instead of opening a new one"), cfg.bar.middle_click_closes, |c| c.bar.middle_click_closes ^= true);
             l.toggle(tr("Peek at windows"), tr("Point at a preview to see its window, or at the desktop button to see the desktop"), cfg.bar.peek, |c| c.bar.peek ^= true);
             let (size, range) = (cfg.bar.icon_size, Bar::ICON_SIZE_MAX - Bar::ICON_SIZE_MIN);
             l.slide(tr("App icon size"), "", (size - Bar::ICON_SIZE_MIN) / range, &format!("{} px", size as u32), Slide::IconSize);
@@ -543,9 +537,9 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("Size of the island"), "", picks!(cfg.island.size, island.size; tr("Small") => PillSize::Small, tr("Normal") => PillSize::Normal, tr("Large") => PillSize::Large));
             l.slide(tr("Roundness"), "", my.corner, &smooth_core::i18n::percent((my.corner * 100.0).round() as i32), Slide::Corner);
             l.toggle(tr("Split in two"), tr("With music and a timer at once, the timer gets a drop of its own"), my.split, |c| c.island.split ^= true);
+            l.toggle(tr("Light round the island"), tr("Runs along its edge while music plays, in the colour of the cover"), my.ring, |c| c.island.ring ^= true);
             l.toggle(tr("Black island"), tr("Like on an iPhone, in light and dark"), cfg.look.island_black, |c| c.look.island_black ^= true);
             l.toggle(tr("Always there"), tr("Also when the bar hides; full-screen programs still cover it"), my.stay, |c| c.island.stay ^= true);
-            l.toggle(tr("Make way for windows"), tr("Over tabs and buttons it becomes a line. Pointing, a new song or a notification brings it back"), my.shy, |c| c.island.shy ^= true);
         }
         Page::Music => {
             l.section(tr("Song lyrics"));
@@ -561,27 +555,6 @@ fn rows(l: &mut List, p: Page) {
                 });
             }
             l.note(tr("The song's title and artist are sent to lrclib.net"));
-            l.section("Spotify");
-            let a = &st.spotify;
-            match &a.name {
-                Some(n) => {
-                    l.button(tr("Connected"), n, tr("Disconnect"), Act::SpotifyForget);
-                    l.note(tr("Songs you choose on the stage play at once, without the window of Spotify. Spotify asks you to connect again after half a year."));
-                }
-                None => {
-                    l.button(tr("1. Create an app at Spotify"), tr("Needs Premium. Any name will do; choose Web API"), tr("Open the page"), Act::Url(smooth_core::spotify::DASHBOARD.into()));
-                    let back = smooth_core::spotify::redirect(smooth_core::spotify::PORT);
-                    l.button(tr("2. Put this under Redirect URIs"), &back, tr("Copy"), Act::Copy(back.clone()));
-                    l.field(tr("3. Paste its Client ID"), tr("Never the Client Secret"), Field::Spotify, "Client ID");
-                    let says = match (a.waiting, a.trouble) {
-                        (true, _) => tr("Go on in the browser…"),
-                        (_, Some(e)) => trouble(e),
-                        _ => tr("The browser opens and asks once"),
-                    };
-                    l.button(tr("4. Connect"), says, tr("Connect"), Act::SpotifyConnect);
-                    l.note(tr("Then songs you choose on the stage play at once, without the window of Spotify. The key stays on this PC, locked with your Windows account."));
-                }
-            }
             l.section(tr("Player"));
             l.toggle(tr("Music in the home panel"), "", cfg.home.media, |c| c.home.media ^= true);
             l.toggle(tr("Colour from the album cover"), "", cfg.look.album_colour, |c| c.look.album_colour ^= true);
@@ -603,11 +576,7 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Search => {
             l.section(tr("Search"));
-            l.pick(
-                tr("Search the web with"),
-                "",
-                picks!(cfg.search.engine, search.engine; "Google" => Engine::Google, "DuckDuckGo" => Engine::DuckDuckGo, "Bing" => Engine::Bing, "Brave" => Engine::Brave),
-            );
+            l.pick(tr("Search the web with"), "", picks!(cfg.search.engine, search.engine; "Google" => Engine::Google, "Bing" => Engine::Bing));
             l.toggle(tr("Find files"), "", cfg.search.files, |c| c.search.files ^= true);
             if cfg.search.files {
                 let known = match smooth_platform::names::known() {
@@ -716,7 +685,7 @@ fn rows(l: &mut List, p: Page) {
             for (i, u) in cfg.feeds.calendars.iter().enumerate() {
                 l.button(
                     &short_url(u),
-                    tr("Refreshes every half hour"),
+                    if st.broken.contains(u) { tr("Could not be refreshed. Check the address and the network") } else { tr("Refreshes every half hour") },
                     tr("Remove"),
                     Act::Set(Rc::new(move |c| {
                         if i < c.feeds.calendars.len() {
@@ -751,10 +720,8 @@ fn rows(l: &mut List, p: Page) {
                         c.feeds.browser_lyrics ^= true
                     });
                 }
-                l.toggle(tr("Find music"), tr("What you type goes to Spotify, or to Deezer, Apple and ListenBrainz"), cfg.feeds.songs, |c| c.feeds.songs ^= true);
                 l.toggle(tr("Look for new versions"), tr("Asks GitHub a few times a day; nothing is installed by itself"), cfg.general.updates, |c| c.general.updates ^= true);
                 l.button(tr("Weather and calendars"), tr("Open-Meteo, and the calendar addresses you add. Off until you choose them"), tr("Open"), Act::Open(What::Settings(Page::Feeds)));
-                l.button("Spotify", tr("Your account, only once you connect it"), tr("Open"), Act::Open(What::Settings(Page::Music)));
             }
             l.button(tr("Your data"), "", tr("Open folder"), Act::Url(smooth_platform::util::data_dir().to_string_lossy().into_owned()));
         }
@@ -890,6 +857,13 @@ fn sing(ui: &Ui, r: Rect, edge: Edge, apart: bool, at: LyricsAt) {
     ui.p.fill(rect(line.x, line.y, line.w * 0.6, line.h), 2.0, c.accent);
 }
 /// How a window goes to its icon.
+/// Both languages and some figures in the typeface itself.
+fn specimen(ui: &Ui, r: Rect, f: Font) {
+    let c = &ui.c;
+    ui.p.fill(r, 12.0, c.raised);
+    ui.p.specimen("Xin chào", rect(r.x, r.y + 9.0, r.w, 26.0), f.family(), 18.0, 600, c.text);
+    ui.p.specimen("Hello 0123", rect(r.x, r.y + 35.0, r.w, 18.0), f.family(), 12.0, 400, c.dim);
+}
 fn flight(ui: &Ui, r: Rect, kind: WindowMotion) {
     let c = &ui.c;
     desktop(ui, r, c);

@@ -8,7 +8,7 @@ SetCompressor /SOLID lzma
 !include "MUI2.nsh"
 !include "WinVer.nsh"
 !ifndef VERSION
-  !define VERSION "0.3.0"
+  !define VERSION "0.4.0"
 !endif
 !ifndef EXE
   !define EXE "..\target\release\obar.exe"

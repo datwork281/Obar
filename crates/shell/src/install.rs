@@ -353,7 +353,7 @@ pub fn failed(e: &Error) {
 /// Undo what is left of features that are gone: those status lines, and the sign-in to Google.
 pub fn clear_out() {
     let _ = (claude_undo(), agy_undo());
-    for f in ["claude.json", "antigravity.json", "google.bin"] {
+    for f in ["claude.json", "antigravity.json", "google.bin", "spotify.bin"] {
         let _ = std::fs::remove_file(util::data_dir().join(f));
     }
 }

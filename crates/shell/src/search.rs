@@ -234,7 +234,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
             v.push(app_hit(st, &a.id, if s >= 990 { s + known + often } else { (s + known + often).min(985) }));
         }
     }
-    let commands: [(&'static str, char, Act); 15] = [
+    let commands: [(&'static str, char, Act); 14] = [
         ("Settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
         ("Lock", g::LOCK, Act::Session(Session::Lock)),
         ("Sleep", g::MOON, Act::Session(Session::Sleep)),
@@ -246,7 +246,6 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         ("Screenshot", g::PICTURE, Act::Url("ms-screenclip:".into())),
         ("Clipboard", g::STASH, Act::Open(What::Clips)),
         ("Music stage", g::MIC, Act::Open(What::Stage)),
-        ("Find music", g::SEARCH, Act::FindSong),
         ("Colour picker", g::PICKER, Act::ColorPicker),
         ("Task Manager", g::SPEED, Act::Url("taskmgr.exe".into())),
         ("Weather", g::SUN, Act::Open(What::Weather)),

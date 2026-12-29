@@ -1,11 +1,10 @@
 //! Work done away from the interface: files, network, pictures. Each job sends its result back.
 use smooth_core::color::Color;
 use smooth_core::date::{self, Date};
-use smooth_core::feeds::{self, Town, Weather};
+use smooth_core::feeds::{self, Town};
 use smooth_core::i18n::tr;
 use smooth_core::ics::{self, Event};
 use smooth_core::removal::Remove;
-use smooth_core::spotify::No;
 use smooth_core::stash::{is_shot, Picture, StashKind};
 use smooth_platform as os;
 use smooth_platform::image::Pixels;
@@ -66,26 +65,15 @@ pub enum Msg {
     /// The phone Phone Link is linked to, read for the Start panel.
     Phone(os::phone::Phone),
     Files(String, Vec<os::files::Hit>),
-    Weather(Option<Weather>),
+    Weather(Option<feeds::Kept>),
     Towns(Vec<Town>),
-    Events(Vec<Event>),
+    /// The calendars that were asked for, what is in them, and those that could not be fetched; `None` before that was tried.
+    Events(Vec<String>, Vec<Event>, Option<Vec<String>>),
     ImportStartLayout(String),
-    /// Where the settings were written to, or why not. `None`: nobody chose a place.
-    BackedUp(Result<String, String>),
-    /// A file to take the settings from, or `None` if it is not one of ours.
-    Backup(Option<Box<smooth_core::backup::Backup>>),
     Github(Vec<(Date, u8, u32)>),
     Release(crate::update::Answer),
     /// How much of the new version is here, 0–1.
     Fetched(f32),
-    /// What was asked for and what there is; `None`: nobody has answered.
-    Songs(String, Option<Vec<smooth_core::songs::Song>>),
-    /// More of them.
-    MoreSongs(String, Vec<smooth_core::songs::Song>),
-    /// The chosen song is to be heard, or why not. `None`: Spotify has been shown it, and waits for a click.
-    Played(u32, Result<(), Option<No>>),
-    /// Who is signed in to Spotify, if anybody is.
-    Spotify(Result<Option<String>, No>),
     /// The answer to that message has reached its program, or has not.
     /// Whether the program took it; nothing, if it has not said.
     Answered(u32, Option<bool>),
@@ -133,10 +121,8 @@ impl Link {
 }
 
 /// Loads pictures. Windows takes some 35 ms for one icon of a store app, hence several threads.
-/// Covers come over the network and may take long, so icons do not stand in the same line.
 pub struct Loader {
-    near: Sender<(String, Option<isize>)>,
-    far: Sender<(String, Option<isize>)>,
+    line: Sender<(String, Option<isize>)>,
 }
 impl Loader {
     pub fn new(link: &Link) -> Loader {
@@ -153,11 +139,10 @@ impl Loader {
             }
             tx
         };
-        Loader { near: line(4), far: line(3) }
+        Loader { line: line(4) }
     }
     pub fn load(&self, key: String, window: Option<isize>) {
-        let to = if key.starts_with(crate::icons::COVER) { &self.far } else { &self.near };
-        let _ = to.send((key, window));
+        let _ = self.line.send((key, window));
     }
 }
 
@@ -399,8 +384,21 @@ pub fn weather(link: &Link, t: &Town) {
         "https://api.open-meteo.com/v1/forecast?latitude={:.3}&longitude={:.3}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day&hourly=temperature_2m,weather_code,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=7",
         t.lat, t.lon
     );
-    let link = link.clone();
-    thread("weather", move || link.send(Msg::Weather(os::web::get(&url).ok().and_then(|j| feeds::weather(&j)))));
+    let (link, lat, lon) = (link.clone(), t.lat, t.lon);
+    thread("weather", move || {
+        let kept = os::web::get(&url).ok().filter(|j| feeds::weather(j).is_some()).map(|json| feeds::Kept { lat, lon, at: os::util::now(), json });
+        if let Some(k) = &kept {
+            let _ = smooth_core::store::save(&weather_file(), k);
+        }
+        link.send(Msg::Weather(kept));
+    });
+}
+fn weather_file() -> std::path::PathBuf {
+    data_dir().join("weather.json")
+}
+/// The last answer there was.
+pub fn weather_kept() -> feeds::Kept {
+    std::fs::read_to_string(weather_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
 }
 pub fn towns(link: &Link, name: &str) {
     // It knows `zh`, but not `zh-tw`.
@@ -409,109 +407,61 @@ pub fn towns(link: &Link, name: &str) {
     let link = link.clone();
     thread("towns", move || link.send(Msg::Towns(os::web::get(&url).map(|j| feeds::towns(&j)).unwrap_or_default())));
 }
-/// Calendars from last year to next year; a calendar that cannot be fetched keeps its last copy.
-pub fn calendars(link: &Link, urls: Vec<String>) {
+/// Calendars from last year to next year; a calendar that cannot be fetched keeps its last copy. With `first` the copies
+/// are handed over before anything is fetched.
+pub fn calendars(link: &Link, urls: Vec<String>, first: bool) {
     let link = link.clone();
     thread("calendars", move || {
         let today = Date::of(os::util::local_now());
         let dir = data_dir().join("calendars");
         let _ = std::fs::create_dir_all(&dir);
-        let mut all = vec![];
-        for u in &urls {
-            let copy = dir.join(format!("{:016x}.ics", hash(u)));
-            let text = match os::web::get(u) {
-                Ok(t) if t.contains("BEGIN:VCALENDAR") => {
-                    let _ = smooth_core::store::write_atomic(&copy, t.as_bytes());
-                    t
-                }
-                _ => std::fs::read_to_string(&copy).unwrap_or_default(),
-            };
-            all.extend(ics::events(&text, today.add(-60), today.add(370), &to_local));
+        let events = || {
+            let mut all: Vec<Event> = vec![];
+            for u in &urls {
+                let text = std::fs::read_to_string(copy(&dir, u)).unwrap_or_default();
+                all.extend(ics::events(&text, today.add(-60), today.add(370), &to_local));
+            }
+            all.sort_by_key(|e| e.start);
+            all
+        };
+        if first {
+            link.send(Msg::Events(urls.clone(), events(), None));
         }
-        all.sort_by_key(|e| e.start);
-        link.send(Msg::Events(all));
+        let mut broken = vec![];
+        // Side by side, so that a slow one does not hold up the others, but not all of a long list at once.
+        for some in urls.chunks(6) {
+            std::thread::scope(|s| {
+                let asked: Vec<_> = some.iter().map(|u| (u, s.spawn(|| renew(&dir, u)))).collect();
+                broken.extend(asked.into_iter().filter_map(|(u, t)| (!t.join().unwrap_or(false)).then(|| u.clone())));
+            });
+        }
+        link.send(Msg::Events(urls.clone(), events(), Some(broken)));
     });
+}
+fn copy(dir: &std::path::Path, url: &str) -> std::path::PathBuf {
+    dir.join(format!("{:016x}.ics", hash(url)))
+}
+/// Bring the copy of a calendar up to date. Most servers only say that nothing has changed. False when that did not work.
+fn renew(dir: &std::path::Path, url: &str) -> bool {
+    let file = copy(dir, url);
+    let note = file.with_extension("seen");
+    let seen = std::fs::read_to_string(&note).ok().filter(|_| file.exists()).map(|t| feeds::Seen::read(&t)).unwrap_or_default();
+    match os::web::renew(url, &seen) {
+        Ok(None) => true,
+        Ok(Some((text, seen))) if text.contains("BEGIN:VCALENDAR") => {
+            // The note must never be about another copy than the one that is there.
+            let _ = std::fs::remove_file(&note);
+            let done = smooth_core::store::write_atomic(&file, text.as_bytes()).is_ok();
+            if done && !seen.headers().is_empty() {
+                let _ = smooth_core::store::write_atomic(&note, seen.text().as_bytes());
+            }
+            done
+        }
+        _ => false,
+    }
 }
 fn hash(s: &str) -> u64 {
     s.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3))
-}
-/// Look for songs. `own`: with the account at Spotify, which has the best answers and can play them at once.
-pub fn songs(link: &Link, q: String, own: bool) {
-    let link = link.clone();
-    thread("songs", move || {
-        if own {
-            match os::spotify::search(&q, 0) {
-                Ok(v) => {
-                    let more = v.len() + 1 >= smooth_core::spotify::PAGE;
-                    link.send(Msg::Songs(q.clone(), Some(v)));
-                    if let Some(v) = os::spotify::search(&q, smooth_core::spotify::PAGE).ok().filter(|_| more) {
-                        link.send(Msg::MoreSongs(q, v));
-                    }
-                    return;
-                }
-                Err(No::SignIn) => link.send(Msg::Spotify(Err(No::SignIn))),
-                Err(_) => {}
-            }
-        }
-        let ask = |url: String| os::web::get(&url).ok().and_then(|t| smooth_core::songs::read(&t));
-        // Two of them, as neither has everything, and one may be out of reach.
-        let first = ask(smooth_core::songs::deezer(&q));
-        let found = match first {
-            Some(v) if !v.is_empty() => Some(v),
-            other => ask(smooth_core::songs::itunes(&q, &os::util::country())).or(other),
-        };
-        link.send(Msg::Songs(q, found));
-    });
-}
-/// Let Spotify play one.
-pub fn play(link: &Link, s: smooth_core::songs::Song, own: bool, turn: u32) {
-    let link = link.clone();
-    thread("play", move || {
-        if own {
-            // Found elsewhere, it has to be found there first.
-            // The first that was found is often another song.
-            let known = if s.uri.is_empty() {
-                os::spotify::search(&smooth_core::songs::words(&s), 0).map(|v| v.into_iter().find(|k| smooth_core::songs::same(&s, &k.title, &k.artist)))
-            } else {
-                Ok(Some(s.clone()))
-            };
-            match known {
-                Ok(Some(k)) if os::songs::wanted(turn) => match os::spotify::play(&k, os::songs::start_aside) {
-                    Ok(()) => return link.send(Msg::Played(turn, Ok(()))),
-                    // Without Premium there is still the other way.
-                    Err(No::Premium) => {}
-                    Err(e) => return link.send(Msg::Played(turn, Err(Some(e)))),
-                },
-                Ok(_) => {}
-                Err(e) => return link.send(Msg::Played(turn, Err(Some(e)))),
-            }
-        }
-        // Its number is a short cut that is not worth a long wait.
-        let (tx, rx) = channel();
-        let ask = smooth_core::songs::ask_numbers(&s);
-        thread("number", move || {
-            let headers = [("Content-Type", "application/json")];
-            let _ = tx.send(os::web::request("POST", smooth_core::songs::NUMBERS, &headers, Some(ask.as_bytes())).ok().and_then(|t| smooth_core::songs::number(&t)));
-        });
-        let number = rx.recv_timeout(Duration::from_millis(800)).ok().flatten();
-        link.send(Msg::Played(turn, if os::songs::play(&s, number.as_deref(), turn) { Ok(()) } else { Err(None) }));
-    });
-}
-/// Is somebody signed in to Spotify?
-pub fn spotify(link: &Link) {
-    let link = link.clone();
-    thread("spotify", move || link.send(Msg::Spotify(Ok(os::spotify::who()))));
-}
-pub fn spotify_connect(link: &Link, client: String) {
-    let link = link.clone();
-    thread("spotify", move || {
-        let said = os::spotify::connect(&client, |url| {
-            os::util::open(url);
-        });
-        if said != Err(No::Over) {
-            link.send(Msg::Spotify(said.map(Some)));
-        }
-    });
 }
 /// Hand an answer to the program the message came from.
 pub fn answer(link: &Link, id: u32, aumid: String, to: smooth_core::toast::Reply, words: String) {
@@ -573,25 +523,5 @@ pub fn choose_start_layout(link: &Link) {
         if let Some(p) = crate::pick::json_file() {
             link.send(Msg::ImportStartLayout(p));
         }
-    });
-}
-
-/// Let the user choose a place, and write the settings there.
-pub fn save_backup(link: &Link, name: String, text: String) {
-    let link = link.clone();
-    thread("backup", move || {
-        if let Some(p) = crate::pick::where_to(&name) {
-            let done = smooth_core::store::write_atomic(std::path::Path::new(&p), text.as_bytes());
-            link.send(Msg::BackedUp(done.map(|_| p).map_err(|e| e.to_string())));
-        }
-    });
-}
-pub fn open_backup(link: &Link) {
-    let link = link.clone();
-    thread("backup", move || {
-        let Some(p) = crate::pick::backup() else { return };
-        let small = std::fs::metadata(&p).is_ok_and(|m| m.len() <= smooth_core::backup::LARGEST);
-        let text = if small { std::fs::read_to_string(&p).ok() } else { None };
-        link.send(Msg::Backup(text.and_then(|t| smooth_core::backup::Backup::read(&t)).map(Box::new)));
     });
 }

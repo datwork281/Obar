@@ -31,7 +31,7 @@ const NUDGE: i32 = 250;
 
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     // Without words there is nothing to put beside the cover.
-    if st.wordless() && st.find.is_none() {
+    if st.wordless() {
         return (PAD * 2.0 + COVER, (PAD * 2.0 + HEAD + COVER + UNDER - SHIFT).min(ctx.h - 60.0));
     }
     (960f32.min(ctx.w - 32.0), (PAD * 2.0 + COVER + UNDER).min(ctx.h - 60.0))
@@ -53,9 +53,6 @@ thread_local! {
 
 /// What the list is about: another song, or words that have come, take its place softly.
 pub fn list(st: &State) -> String {
-    if let Some(f) = &st.find {
-        return format!("find:{}:{}", f.asked, f.songs.len());
-    }
     format!("{}:{}", st.track.as_ref().map(song).unwrap_or_default(), st.words().map_or(0, |w| w.len()))
 }
 
@@ -72,7 +69,7 @@ thread_local! {
     static SET: RefCell<Option<Laid>> = const { RefCell::new(None) };
 }
 fn verses(sh: &Shared, st: &State, w: f32, h: f32) -> Rc<Vec<Verse>> {
-    let key = format!("{}:{}", list(st), st.cfg.look.font);
+    let key = format!("{}:{}", list(st), st.cfg.look.font.name());
     SET.with(|c| {
         if let Some(x) = c.borrow().as_ref().filter(|x| x.0 == key && x.1 == w && x.2 == h) {
             return x.3.clone();
@@ -107,7 +104,7 @@ pub fn draw(ui: &mut Ui) {
     ui.out.aura = Some(st.track.as_ref().and(st.aura.clone()).unwrap_or_else(|| NIGHT.with(Rc::clone)));
     let area = ui.p.area();
     let mut a = area.inset(PAD, PAD);
-    if st.wordless() && st.find.is_none() {
+    if st.wordless() {
         a.cut_top(HEAD);
         song_side(ui, a, COVER.min(a.h - UNDER + SHIFT).max(96.0), UNDER - SHIFT);
         return corner(ui, area);
@@ -118,9 +115,6 @@ pub fn draw(ui: &mut Ui) {
     a.cut_left(44.0);
     corner(ui, area);
 
-    if let Some(f) = &st.find {
-        return find(ui, f, rect(a.x, 62.0, a.w, area.h - 62.0));
-    }
     // Up to the edges of the glass, where the words fade.
     let words = rect(a.x - 12.0, 56.0, a.w + 12.0, area.h - 56.0 - 12.0);
     match st.words() {
@@ -141,82 +135,8 @@ pub fn draw(ui: &mut Ui) {
 
 fn corner(ui: &mut Ui, area: Rect) {
     let top = rect(area.right() - 20.0 - 68.0, 18.0, 68.0, 30.0);
-    let (glyph, label) = if ui.st.find.is_some() { (g::MIC, tr("Back to the song")) } else { (g::SEARCH, tr("Find music")) };
-    if ui.st.find.is_none() || ui.st.track.is_some() {
-        ui.icon_button(rect(top.x - 38.0, top.y, 30.0, 30.0), glyph, label, Act::FindSong).tip = Some(label.into());
-    }
     ui.icon_button(rect(top.x, top.y, 30.0, 30.0), g::HOME, tr("Home panel"), Act::Open(What::Home));
     ui.icon_button(rect(top.right() - 30.0, top.y, 30.0, 30.0), g::CLOSE, tr("Close"), Act::Close);
-}
-
-const SONG: f32 = 58.0;
-
-/// The field and, under it, what was found.
-fn find(ui: &mut Ui, f: &Find, mut a: Rect) {
-    let c = ui.c;
-    ui.field(a.cut_top(42.0), Field::Song, tr("A song or an artist"), Some(g::SEARCH), 15.0);
-    let own = ui.st.spotify.name.is_some();
-    let says = match (f.chosen, f.trouble, ui.st.spotify_plays()) {
-        (Some(_), ..) => tr("Spotify is getting it…"),
-        (_, Some(e), _) => trouble(e),
-        (.., true) => tr("Plays in Spotify"),
-        (.., false) => tr("Opens in YouTube Music"),
-    };
-    let mut row = a.cut_top(38.0).inset(14.0, 0.0);
-    if !own {
-        let label = tr("Connect Spotify to play at once");
-        let w = ui.p.measure(label, 12.0, 600) + 24.0;
-        let r = row.cut_right(w).center(w, 26.0);
-        ui.p.fill(r, 13.0, c.track);
-        ui.center(label, r, 12.0, 600, c.text);
-        ui.spot(r, label, 13.0, Act::Open(What::Settings(Page::Music)));
-    }
-    ui.text(says, row, 12.0, 400, if f.trouble.is_some() && f.chosen.is_none() { c.text } else { c.dim });
-    if !f.songs.is_empty() {
-        ui.out.body = Some((rect(a.x, a.y, a.w, a.h - 14.0), f.songs.len() as f32 * SONG));
-        return;
-    }
-    let (title, sub) = if f.looking {
-        (tr("Looking…"), "")
-    } else if f.silent {
-        (tr("No answer"), tr("Is there a network?"))
-    } else if !f.asked.is_empty() {
-        (tr("Nothing found"), f.asked.as_str())
-    } else {
-        return;
-    };
-    ui.empty(a, g::SEARCH, title, sub);
-}
-fn found(ui: &mut Ui, f: &Find) {
-    let (c, w) = (ui.c, ui.p.area().w);
-    for (i, s) in f.songs.iter().enumerate() {
-        let row = rect(0.0, i as f32 * SONG, w, SONG);
-        if i == f.at {
-            ui.out.ring = Some((row.inset(0.0, 2.0), 14.0));
-        }
-        if ui.p.sees(row) {
-            let mut r = row.inset(10.0, 0.0);
-            let pic = r.cut_left(42.0).center(42.0, 42.0);
-            match Some(&s.cover).filter(|u| !u.is_empty()).and_then(|u| ui.st.icon(&format!("{}{u}", crate::icons::COVER))) {
-                Some(b) => ui.p.image(&b, pic, 9.0, 1.0),
-                None => {
-                    ui.p.fill(pic, 9.0, c.track);
-                    ui.p.icon(g::MIC, pic, 15.0, c.dim);
-                }
-            }
-            r.cut_left(12.0);
-            let end = r.cut_right(48.0);
-            if f.chosen == Some(i) {
-                ui.p.icon(g::MORE, end, 16.0, c.text);
-            } else if s.secs > 0.0 {
-                ui.right(&countdown(s.secs as i64), end, 12.0, 400, c.dim);
-            }
-            r.cut_right(8.0);
-            ui.text(&s.title, rect(r.x, r.cy() - 19.0, r.w, 20.0), 14.0, 600, c.text);
-            ui.text(&s.artist, rect(r.x, r.cy() + 1.0, r.w, 17.0), 12.5, 400, c.dim);
-        }
-        ui.spot(row.inset(0.0, 2.0), &format!("{} – {}", s.title, s.artist), 14.0, Act::PlaySong(i));
-    }
 }
 
 /// How loud the player is, apart from everything else.
@@ -245,7 +165,7 @@ fn song_side(ui: &mut Ui, mut a: Rect, cover: f32, under: f32) {
     let spare = a.h - cover - under;
     a.cut_top((spare / 2.0).max(0.0));
     let pic = a.cut_top(cover);
-    let pic = rect(if st.wordless() && st.find.is_none() { pic.cx() - cover / 2.0 } else { pic.x }, pic.y, cover, cover);
+    let pic = rect(if st.wordless() { pic.cx() - cover / 2.0 } else { pic.x }, pic.y, cover, cover);
     for (g, dark) in [(10.0, 0.05), (6.0, 0.07), (3.0, 0.1)] {
         ui.p.fill(rect(pic.x - g, pic.y - g + 6.0, pic.w + 2.0 * g, pic.h + 2.0 * g), 18.0 + g, Color::BLACK.alpha(dark));
     }
@@ -320,9 +240,6 @@ fn song_side(ui: &mut Ui, mut a: Rect, cover: f32, under: f32) {
 
 pub fn body(ui: &mut Ui) {
     let st = ui.st;
-    if let Some(f) = &st.find {
-        return found(ui, f);
-    }
     let (Some(t), Some(lines), Some((_, h))) = (&st.track, st.words(), window(ui)) else { return };
     let w = ui.p.area().w;
     let set = verses(ui.p.shared(), st, w, h);

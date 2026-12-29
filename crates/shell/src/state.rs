@@ -6,11 +6,9 @@ use smooth_core::config::{AppsOn, Config, Island};
 use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
-use smooth_core::i18n::tr;
 use smooth_core::ics::Event;
 use smooth_core::jump::{Badge, Progress};
 use smooth_core::release::{Release, Version};
-use smooth_core::spotify::No;
 use smooth_core::stash::{Sort, Stash};
 use smooth_core::store::{NetUsage, OwnEvent, ScreenTime, Todo};
 use smooth_core::tasks::Task;
@@ -150,10 +148,6 @@ pub enum Field {
     Search,
     /// The answer to a message.
     Reply,
-    /// The search for a song on the stage.
-    Song,
-    /// The number of the app at Spotify.
-    Spotify,
     Todo,
     Agenda,
     Timer,
@@ -162,7 +156,6 @@ pub enum Field {
     Github,
     Calendar,
     Name,
-    Font,
     /// `#rrggbb` for the accent.
     Accent,
     /// The words on the pill.
@@ -266,8 +259,6 @@ pub enum Act {
     PileDrop(Option<usize>),
     PileCopy,
     /// Write all settings into a file, or read them from one.
-    BackupSave,
-    BackupOpen,
     Timer(i64),
     Focus,
     TimerPause,
@@ -300,12 +291,6 @@ pub enum Act {
     NoteDismiss(u32),
     NotesClear,
     CopyCode,
-    /// Look for a song on the stage, or go back to the words of the one that plays.
-    FindSong,
-    PlaySong(usize),
-    /// Sign in to Spotify with the browser, or be forgotten here.
-    SpotifyConnect,
-    SpotifyForget,
     Day(Date),
     Month,
     EventSelect(Option<(i64, String)>),
@@ -463,45 +448,6 @@ pub enum Sending {
     Unsure,
 }
 
-/// The search for a song.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Find {
-    /// What the songs were found by.
-    pub asked: String,
-    pub songs: Vec<smooth_core::songs::Song>,
-    pub looking: bool,
-    /// Nobody has answered.
-    pub silent: bool,
-    pub at: usize,
-    /// The one that has been chosen and is not to be heard yet.
-    pub chosen: Option<usize>,
-    /// Why it did not play.
-    pub trouble: Option<No>,
-}
-
-/// The account at Spotify.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Account {
-    /// Who is signed in.
-    pub name: Option<String>,
-    /// The browser is open for it.
-    pub waiting: bool,
-    pub trouble: Option<No>,
-}
-/// What a refusal means for the user.
-pub fn trouble(n: No) -> &'static str {
-    match n {
-        No::Silence => tr("Spotify does not answer. Is there a network?"),
-        No::SignIn => tr("Spotify wants you to connect again"),
-        No::Premium => tr("Spotify only allows this with Premium"),
-        No::Stranger => tr("Add your account under User Management on the page of your app"),
-        No::Nowhere => tr("Spotify did not start on this computer"),
-        No::Often => tr("Too much at once. Try again in a moment"),
-        No::Refused | No::Over => tr("Not connected"),
-        No::Other => tr("Spotify refused. Try once more"),
-    }
-}
-
 /// What is known about new versions.
 #[derive(Clone, Debug, Default)]
 pub struct Update {
@@ -643,8 +589,6 @@ pub struct State {
     pub selected_note: Option<u32>,
     pub toast: Option<Toast>,
     pub answer: Option<Answer>,
-    pub find: Option<Find>,
-    pub spotify: Account,
     /// Notifications that programs have drawn themselves, by the number of the note made of each.
     pub drawn: std::collections::BTreeMap<u32, Drawing>,
     /// All windows, the oldest first.
@@ -660,6 +604,10 @@ pub struct State {
     pub tray: Vec<os::tray::Icon>,
 
     pub weather: Option<Weather>,
+    /// When it was asked for, in local time.
+    pub weather_at: Option<i64>,
+    /// The calendars that could not be fetched.
+    pub broken: Vec<String>,
     pub towns: Vec<Town>,
     pub events: Vec<Event>,
     pub todo_show_done: bool,
@@ -870,8 +818,6 @@ impl State {
             selected_note: None,
             toast: None,
             answer: None,
-            find: None,
-            spotify: Default::default(),
             drawn: Default::default(),
             opened: vec![],
             code: None,
@@ -883,6 +829,8 @@ impl State {
             layout_choice: None,
             tray: vec![],
             weather: None,
+            weather_at: None,
+            broken: vec![],
             towns: vec![],
             events: vec![],
             todo_show_done: false,
@@ -1078,19 +1026,6 @@ impl State {
     }
     pub fn wordless(&self) -> bool {
         self.wanted().is_none()
-    }
-    /// Whether a chosen song is played by Spotify. Otherwise a page of YouTube Music shows it.
-    pub fn spotify_plays(&self) -> bool {
-        if self.spotify.name.is_some() {
-            return true;
-        }
-        let of = |s: &str| s.to_lowercase().contains("spotify");
-        match &self.track {
-            Some(t) if of(&t.app) => true,
-            // Whoever listens in a browser goes on there.
-            Some(_) => false,
-            None => self.apps.iter().any(|a| of(&a.id) || of(&a.target)),
-        }
     }
     /// The program that plays the song, as the volume list has it.
     pub fn player(&self) -> Option<&os::audio::Session> {

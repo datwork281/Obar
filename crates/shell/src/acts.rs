@@ -6,7 +6,6 @@ use crate::state::*;
 use crate::surface::{Poke, STEP};
 use crate::views::topic;
 use crate::win;
-use smooth_core::config::Net;
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::removal::Remove;
@@ -333,13 +332,6 @@ impl App {
                 self.pile_changed();
             }
             Act::PileCopy => self.copy_pile(),
-            Act::BackupSave => {
-                let st = &self.st;
-                let Some(b) = smooth_core::backup::Backup::new(&st.cfg, &st.todos, &st.own, &st.shifts) else { return };
-                let d = st.today();
-                jobs::save_backup(&self.link, format!("Obar {:04}-{:02}-{:02}", d.y, d.m, d.d), b.text());
-            }
-            Act::BackupOpen => jobs::open_backup(&self.link),
             Act::LyricShift(by) => {
                 let Some(song) = self.st.track.as_ref().map(crate::state::song) else { return };
                 let ms = by.map_or(0, |by| self.st.shifts.get(&song) + by);
@@ -501,38 +493,6 @@ impl App {
                 self.st.selected_note = None;
                 self.st.toast = None;
                 self.dirty |= topic::NOTES;
-            }
-            Act::FindSong => {
-                if self.panel() != Some(&What::Stage) {
-                    self.st.find = None;
-                    self.open(What::Stage, Some(at.monitor), None);
-                    if self.st.find.is_some() {
-                        return;
-                    }
-                }
-                self.find_song();
-            }
-            Act::PlaySong(i) => self.play_song(i),
-            Act::SpotifyConnect if !self.st.cfg.may(Net::Spotify) => self.say(tr("Obar is set to stay offline"), tr("Switch it on in Settings, Privacy")),
-            Act::SpotifyConnect => {
-                let typed = self.st.draft(Field::Spotify).to_string();
-                let Some(id) = smooth_core::spotify::client(&typed) else {
-                    return self.say(tr("That is no Client ID"), tr("It has 32 letters and digits, on the page of your app"));
-                };
-                self.set_field(None);
-                let keep = id.clone();
-                self.set(move |c| c.feeds.spotify = keep);
-                self.st.spotify = Account { waiting: true, ..Default::default() };
-                self.dirty |= topic::VIEW;
-                if !self.run.hands_off {
-                    self.expect();
-                    crate::jobs::spotify_connect(&self.link, id);
-                }
-            }
-            Act::SpotifyForget => {
-                self.st.spotify = Default::default();
-                util::thread("spotify", smooth_platform::spotify::forget);
-                self.dirty |= topic::VIEW | topic::SEARCH;
             }
             Act::CopyCode => {
                 if let Some(c) = self.st.code.clone() {
@@ -900,11 +860,6 @@ impl App {
         };
         match f {
             Field::Search | Field::Filter | Field::Clips | Field::Options => {}
-            Field::Song => {
-                if let Some(i) = self.st.find.as_ref().filter(|f| f.asked == text).map(|f| f.at) {
-                    self.play_song(i);
-                }
-            }
             Field::Reply => {
                 let Some(a) = self.st.answer.as_mut().filter(|a| a.stage != Sending::Going && !text.is_empty()) else { return };
                 let Some(to) = a.note.reply.clone() else { return };
@@ -973,8 +928,7 @@ impl App {
                     });
                 }
             }
-            Field::Spotify => self.act(Act::SpotifyConnect, self.keyboard()),
-            Field::Name | Field::Font | Field::Accent | Field::Words | Field::Github => self.set_field(None),
+            Field::Name | Field::Accent | Field::Words | Field::Github => self.set_field(None),
             Field::ClipNote => {
                 self.save_selected_clip_note();
                 self.set_field(Some(Field::Clips));
@@ -1035,7 +989,6 @@ impl App {
         let t = self.st.draft(f).trim().to_string();
         match f {
             Field::Name => self.set(|c| c.general.name = t),
-            Field::Font => self.set(|c| c.look.font = t),
             Field::Words => self.set(|c| c.island.words = t),
             Field::Accent => {
                 let t = format!("#{}", t.trim().trim_start_matches('#').to_lowercase());
@@ -1047,11 +1000,6 @@ impl App {
                 // A pasted address of the profile is fine too.
                 let name = t.trim_end_matches('/').rsplit(['/', '@']).next().unwrap_or("").to_string();
                 self.set(|c| c.feeds.github = name)
-            }
-            Field::Spotify => {
-                if let Some(id) = smooth_core::spotify::client(&t) {
-                    self.set(|c| c.feeds.spotify = id);
-                }
             }
             Field::ClipNote => self.save_selected_clip_note(),
             Field::ClipCategory => {

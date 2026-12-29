@@ -9,9 +9,6 @@ pub static SIZE: AtomicI32 = AtomicI32::new(64);
 /// Pictures that came with notifications.
 pub const FACE: &str = "face:";
 
-/// The covers of songs that were found, by their address.
-pub const COVER: &str = "cover:";
-
 /// Pictures to look at closely: only a few of them are kept.
 pub const BIG: &str = "big:";
 
@@ -28,9 +25,6 @@ pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
     }
     if let Some(p) = key.strip_prefix(FACE) {
         return image::load(p, 128).ok();
-    }
-    if let Some(url) = key.strip_prefix(COVER) {
-        return smooth_platform::web::fetch(url, 2 << 20, |_| {}).ok().and_then(|b| image::decode(&b, 96).ok());
     }
     if key.starts_with("tray:") || key.is_empty() {
         return None;

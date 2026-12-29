@@ -146,7 +146,7 @@ impl Body {
                 let top = (y * k).round();
                 l.visual.SetOffset(Vector3 { X: 0.0, Y: top, Z: 0.0 })?;
                 if self.limit() > 0.0 {
-                    soft_edges(cx.gfx, l, &self.scroller.cast()?, top, self.area.h * k, self.total * k, if *w == What::Stage && cx.st.find.is_none() { 84.0 } else { 26.0 } * k)?;
+                    soft_edges(cx.gfx, l, &self.scroller.cast()?, top, self.area.h * k, self.total * k, if *w == What::Stage { 84.0 } else { 26.0 } * k)?;
                 }
                 kids.InsertAtBottom(&l.visual)?;
             }
@@ -1033,7 +1033,13 @@ impl Surface {
         let mut s = Surface { what: what.clone(), key: views::key(cx.st, what), swapped: false, page: Page::new(cx, &glass)?, glass, old: vec![], rect: r, morph_from: None };
         s.glass.move_to(s.shape(cx, r), None)?;
         s.page.paint(cx, &s.glass, what, r, false)?;
+        s.light(cx)?;
         Ok(s)
+    }
+    /// The light that runs round the island while music plays. It is still when things should not move.
+    fn light(&self, cx: &Cx) -> Result<()> {
+        let on = self.what == What::Island(smooth_core::config::Island::Pill) && cx.st.cfg.island.ring && !cx.motion.reduced && cx.st.track.as_ref().is_some_and(|t| t.playing);
+        self.glass.ring(on.then(|| views::bar::music_color(cx.st)), cx.scale, cx.motion.content_in())
     }
     fn shape(&self, cx: &Cx, r: Rect) -> Shape {
         Shape { rect: px(r, cx.scale), radius: views::radius(cx.st, &self.what, r.h) * cx.scale }
@@ -1090,6 +1096,7 @@ impl Surface {
             self.page.paint(cx, &self.glass, what, r, false)?;
         }
         self.rect = r;
+        self.light(cx)?;
         self.glass.move_to(self.shape(cx, r), spring)
     }
     /// Colours or sizes changed: start over, without a transition.

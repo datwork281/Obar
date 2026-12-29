@@ -140,7 +140,24 @@ pub struct Glass {
     /// The brightest that shows through.
     cap: RefCell<Option<CompositionColorBrush>>,
     worn: Cell<Option<(Palette, Height)>>,
+    ring: RefCell<Option<Ring>>,
 }
+
+/// Light that runs along the edge. The compositor moves it by itself for as long as it is there.
+struct Ring {
+    visual: ShapeVisual,
+    /// The colour of every piece, and how much of it is seen.
+    brushes: Vec<(CompositionColorBrush, f32)>,
+    color: Color,
+    scale: f32,
+}
+
+/// How long the light takes once round.
+const ROUND: Duration = Duration::from_millis(5200);
+/// The pieces of one light: how much of the way it is long, how thick, and how much it is seen. They lie over each other
+/// and end at the same point, so it is brightest at the head and fades towards the tail.
+const PIECES: [(f32, f32, f32); 10] =
+    [(0.40, 2.0, 0.10), (0.35, 2.0, 0.11), (0.30, 2.0, 0.13), (0.25, 2.0, 0.15), (0.20, 2.0, 0.18), (0.15, 2.0, 0.22), (0.10, 2.0, 0.28), (0.05, 2.0, 0.40), (0.18, 6.0, 0.06), (0.09, 6.0, 0.09)];
 
 const NAMES: [&HSTRING; 5] = [h!("px"), h!("py"), h!("w"), h!("h"), h!("r")];
 
@@ -219,6 +236,7 @@ impl Glass {
             stops: RefCell::new(None),
             cap: RefCell::new(None),
             worn: Cell::new(None),
+            ring: RefCell::new(None),
         })
     }
 
@@ -263,6 +281,67 @@ impl Glass {
         if was != height {
             self.cast(height)?;
         }
+        Ok(())
+    }
+    /// Let light run round the edge in this colour, or stop it.
+    pub fn ring(&self, color: Option<Color>, scale: f32, time: Duration) -> Result<()> {
+        let mut ring = self.ring.borrow_mut();
+        let Some(color) = color else {
+            if let Some(r) = ring.take() {
+                self.root.Children()?.Remove(&r.visual)?;
+            }
+            return Ok(());
+        };
+        if let Some(r) = ring.as_mut().filter(|r| r.scale == scale) {
+            if r.color != color {
+                for (b, seen) in &r.brushes {
+                    let a = self.gfx.compositor.CreateColorKeyFrameAnimation()?;
+                    a.InsertKeyFrame(1.0, ui_color(color.alpha(*seen)))?;
+                    a.SetDuration(span(time.max(Duration::from_millis(1))))?;
+                    b.StartAnimation(h!("Color"), &a)?;
+                }
+                r.color = color;
+            }
+            return Ok(());
+        }
+        if let Some(r) = ring.take() {
+            self.root.Children()?.Remove(&r.visual)?;
+        }
+        let c = &self.gfx.compositor;
+        // Only as large as the glass and what shines past it, so little has to be composed again for every frame.
+        let (far, inside) = ((5.0 * scale).ceil(), scale);
+        let visual = c.CreateShapeVisual()?;
+        visual.StartAnimation(h!("Offset"), &self.expr(&HSTRING::from(format!("Vector3(g.px + g.ex - (g.w + g.ew) * g.ax - {far}, g.py - g.h * g.ay - {far}, 0)")))?)?;
+        visual.StartAnimation(h!("Size"), &self.expr(&HSTRING::from(format!("Vector2(g.w + g.ew + {0}, g.h + {0})", far * 2.0)))?)?;
+        let mut brushes = vec![];
+        for start in [0.0, 0.5] {
+            for (long, thick, seen) in PIECES {
+                let line = c.CreateRoundedRectangleGeometry()?;
+                line.SetOffset(Vector2 { X: far + inside, Y: far + inside })?;
+                line.StartAnimation(h!("Size"), &self.expr(&HSTRING::from(format!("Vector2(Max(g.w + g.ew - {0}, 0), Max(g.h - {0}, 0))", inside * 2.0)))?)?;
+                line.StartAnimation(h!("CornerRadius"), &self.expr(&HSTRING::from(format!("Vector2(Max(Min(g.r, g.h / 2) - {inside}, 0), Max(Min(g.r, g.h / 2) - {inside}, 0))")))?)?;
+                line.SetTrimStart(0.0)?;
+                line.SetTrimEnd(long)?;
+                let from = start - long;
+                let run = c.CreateScalarKeyFrameAnimation()?;
+                run.InsertKeyFrame(0.0, from)?;
+                run.InsertKeyFrameWithEasingFunction(1.0, from + 1.0, &c.CreateLinearEasingFunction()?)?;
+                run.SetDuration(span(ROUND))?;
+                run.SetIterationBehavior(AnimationIterationBehavior::Forever)?;
+                line.StartAnimation(h!("TrimOffset"), &run)?;
+                let shape = c.CreateSpriteShapeWithGeometry(&line)?;
+                let brush = c.CreateColorBrushWithColor(ui_color(color.alpha(seen)))?;
+                shape.SetStrokeBrush(&brush)?;
+                shape.SetStrokeThickness(thick * scale)?;
+                shape.SetStrokeStartCap(CompositionStrokeCap::Round)?;
+                shape.SetStrokeEndCap(CompositionStrokeCap::Round)?;
+                visual.Shapes()?.Append(&shape)?;
+                brushes.push((brush, seen));
+            }
+        }
+        self.root.Children()?.InsertAbove(&visual, &self.rim)?;
+        fade(&visual, Some(0.0), 1.0, time, Duration::ZERO)?;
+        *ring = Some(Ring { visual, brushes, color, scale });
         Ok(())
     }
     fn cast(&self, height: Height) -> Result<()> {

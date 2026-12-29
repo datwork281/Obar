@@ -1,5 +1,26 @@
 # Tiến độ
 
+## 0.4.0 (29-12-2026), chưa phát hành
+
+**Đã làm**
+- Bỏ: tìm bài hát (Spotify, Deezer, Apple, ListenBrainz), kết nối Spotify, sao lưu, nhấp giữa để đóng ứng dụng, Brave, DuckDuckGo. `spotify.bin` bị xóa khi mở app.
+- Luôn thay thanh tác vụ (trừ `--try`), Island luôn tránh cửa sổ. Khóa cũ trong `config.toml` bị bỏ qua.
+- 5 kiểu chữ nằm trong app, chọn bằng ô xem trước. Font được cắt gọn bằng `crates/compose/res/makefonts.py`.
+- Viền sáng quanh Island khi có nhạc (`Glass::ring`), do compositor chạy.
+- Thời tiết lưu ở `weather.json`, dùng lại tối đa 12 giờ. Lịch: hiện bản lưu trước, tải song song, hỏi "có đổi không" nếu máy chủ hỗ trợ, hỏng thì thử lại sau 1, 2, 5, 10, 30 phút và báo trong Cài đặt.
+
+**Đã kiểm**
+- 368 test qua, 16 bị bỏ qua. Clippy và fmt sạch.
+- `--try`, dữ liệu riêng: viền chạy đúng mép, đúng màu bìa khi Spotify đang phát; thời tiết và một lịch Google công khai tải được; `spotify.bin` bị xóa; font lạ trong cấu hình không gây lỗi; thoát mã 0.
+- Đo một lần 8 giây: GPU của dwm khoảng 1,4% khi có viền, 0,85% khi tắt viền.
+- Vẽ ra file hơn 30 màn hình với cả 5 font: chữ giao diện không bị cắt.
+- Trả lời 304 của lịch: kiểm bằng máy chủ thử trong test. Google không hỗ trợ, nên lịch Google vẫn tải lại cả file.
+
+**Chưa kiểm**
+- Viền tắt khi bấm dừng nhạc, và khi đổi bài (mới xem lúc đang phát và lúc tắt công tắc).
+- Bấm chọn font trong app đang chạy.
+- Chế độ thật ở bản này (thay thanh tác vụ, `taskkill /F`), chạy bộ cài, nâng cấp từ bản cũ.
+
 ## 0.3.0 (29-12-2026), chưa phát hành
 Đi tiếp từ 0.2.0 (GPL-3.0). Lần đầu build bằng MSVC trên Windows thật.
 

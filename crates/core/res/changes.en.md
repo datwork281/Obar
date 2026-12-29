@@ -1,3 +1,15 @@
+## 0.4.0
+- A light runs round the island while music plays, in the colour of the cover. It can be switched off in Settings, Island contents.
+- Five typefaces to choose from, each shown as it looks: Be Vietnam Pro, Inter, Nunito, Lexend and Montserrat. They come with Obar, so nothing has to be installed and no name typed. A typeface you had typed in before goes back to Be Vietnam Pro.
+- The weather is there as soon as Obar starts, also without a network, with the time it is from. A forecast older than 12 hours is no longer shown.
+- Calendars are there at once too, and one that is slow no longer holds up the others. One that cannot be fetched is marked in Settings, and tried again sooner.
+- Obar always takes the place of the Windows taskbar, also for those who had switched that off. When you quit or remove Obar, the taskbar comes back.
+- The island always makes way for windows underneath.
+- Gone: finding songs on the music stage and the connection to Spotify. The key to your account is deleted from this PC. Obar still shows what Spotify plays, with lyrics and buttons.
+- Gone: backup of the settings. Files saved with it can no longer be opened.
+- Gone: closing an app with the middle mouse button. It opens a new window, for everybody.
+- Gone: DuckDuckGo and Brave. Those who had chosen one of them search with Google now; Bing is still there.
+
 ## 0.3.0
 - One switch keeps Obar offline: Settings, Privacy, "Connect to the internet". While it is off, Obar asks nothing and sends nothing. Links still open in your browser.
 - The same page lists what goes online and where to, with a switch for lyrics, finding music and new versions.

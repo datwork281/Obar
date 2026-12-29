@@ -17,6 +17,31 @@ macro_rules! choice {
 
 choice!(Edge { Bottom, Top });
 choice!(
+    /// The typefaces in the program. Each has every sign of Vietnamese.
+    Font { BeVietnamPro, Inter, Nunito, Lexend, Montserrat }
+);
+impl Font {
+    pub fn name(self) -> &'static str {
+        match self {
+            Font::BeVietnamPro => "Be Vietnam Pro",
+            Font::Inter => "Inter",
+            Font::Nunito => "Nunito",
+            Font::Lexend => "Lexend",
+            Font::Montserrat => "Montserrat",
+        }
+    }
+    /// What it is called inside, so an installed one of the same name is never taken for it.
+    pub fn family(self) -> &'static str {
+        match self {
+            Font::BeVietnamPro => "Obar Sans",
+            Font::Inter => "Obar Inter",
+            Font::Nunito => "Obar Nunito",
+            Font::Lexend => "Obar Lexend",
+            Font::Montserrat => "Obar Montserrat",
+        }
+    }
+}
+choice!(
     /// How windows go to their icon on the bar and come back.
     WindowMotion { Pop, Glide, Off }
 );
@@ -60,7 +85,7 @@ choice!(Size { Normal, Small, Large, Larger });
 choice!(StartIconSize { Normal, Compact, Large });
 choice!(StartLayout { Sidebar, TopTabs });
 choice!(MagnifyLevel { Normal, Subtle, Strong });
-choice!(Engine { Google, DuckDuckGo, Bing, Brave });
+choice!(Engine { Google, Bing });
 
 impl MagnifyLevel {
     pub fn factor(self) -> f32 {
@@ -87,18 +112,14 @@ impl Engine {
     pub fn url(self, q: &str) -> String {
         let base = match self {
             Engine::Google => "https://www.google.com/search?q=",
-            Engine::DuckDuckGo => "https://duckduckgo.com/?q=",
             Engine::Bing => "https://www.bing.com/search?q=",
-            Engine::Brave => "https://search.brave.com/search?q=",
         };
         format!("{base}{}", crate::search::encode(q))
     }
     pub fn name(self) -> &'static str {
         match self {
             Engine::Google => "Google",
-            Engine::DuckDuckGo => "DuckDuckGo",
             Engine::Bing => "Bing",
-            Engine::Brave => "Brave",
         }
     }
 }
@@ -199,7 +220,6 @@ pub struct General {
     pub language: String,
     pub name: String,
     pub size: Size,
-    pub replace_taskbar: bool,
     pub win_key: bool,
     pub alt_tab: bool,
     pub media_keys: bool,
@@ -229,7 +249,7 @@ pub struct Look {
     pub tint: f32,
     /// `#rrggbb`; empty follows the wallpaper.
     pub accent: String,
-    pub font: String,
+    pub font: Font,
     pub style: MotionStyle,
     pub speed: MotionSpeed,
     pub marquee: bool,
@@ -309,7 +329,6 @@ pub struct Bar {
     pub magnify_level: MagnifyLevel,
     /// Continuous magnification strength (0.0 = subtle, 1.0 = strong macOS-style wave).
     pub magnify_strength: f32,
-    pub middle_click_closes: bool,
     /// Pointing at the preview of a window shows the window itself, and at the desktop button the desktop.
     pub peek: bool,
     pub labels: bool,
@@ -457,10 +476,6 @@ pub struct Feeds {
     pub github: String,
     pub calendars: Vec<String>,
     pub clipboard: bool,
-    /// The number of the app through which Spotify is spoken to. No secret.
-    pub spotify: String,
-    /// Look for songs with what is typed on the stage.
-    pub songs: bool,
     /// Look for the words of what plays in a browser too, which tells what is watched there.
     pub browser_lyrics: bool,
     /// Read the text in copied pictures, to find them by it.
@@ -471,8 +486,6 @@ pub struct Feeds {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Net {
     Lyrics,
-    Songs,
-    Spotify,
     Updates,
     Weather,
     Calendars,
@@ -485,7 +498,6 @@ impl Default for General {
             language: crate::i18n::AUTO.into(),
             name: String::new(),
             size: Size::Normal,
-            replace_taskbar: true,
             win_key: true,
             alt_tab: true,
             media_keys: true,
@@ -530,7 +542,7 @@ impl Default for Look {
             glass: Glass::Live,
             tint: Look::TINT,
             accent: String::new(),
-            font: String::new(),
+            font: Font::default(),
             style: MotionStyle::Springy,
             speed: MotionSpeed::Normal,
             marquee: true,
@@ -563,15 +575,15 @@ pub struct Mine {
     pub stay: bool,
     /// Two things at once make two islands.
     pub split: bool,
-    /// While a window is at the top of the screen, music does not bring the island over it.
-    pub shy: bool,
+    /// Light runs round it while music plays.
+    pub ring: bool,
 }
 impl Mine {
     pub const WORDS_MAX: usize = 40;
 }
 impl Default for Mine {
     fn default() -> Self {
-        Self { greeting: true, clock: false, date: false, weather: false, battery: false, event: true, words: String::new(), size: PillSize::Normal, corner: 1.0, stay: false, split: true, shy: true }
+        Self { greeting: true, clock: false, date: false, weather: false, battery: false, event: true, words: String::new(), size: PillSize::Normal, corner: 1.0, stay: false, split: true, ring: true }
     }
 }
 impl Default for Bar {
@@ -595,7 +607,6 @@ impl Default for Bar {
             magnify: true,
             magnify_level: MagnifyLevel::Normal,
             magnify_strength: 0.45,
-            middle_click_closes: false,
             peek: true,
             labels: true,
             language: true,
@@ -701,7 +712,7 @@ impl Default for Games {
 }
 impl Default for Feeds {
     fn default() -> Self {
-        Self { github: String::new(), calendars: vec![], clipboard: true, spotify: String::new(), songs: true, browser_lyrics: false, read_pictures: true }
+        Self { github: String::new(), calendars: vec![], clipboard: true, browser_lyrics: false, read_pictures: true }
     }
 }
 
@@ -745,8 +756,6 @@ impl Config {
         self.general.online
             && match what {
                 Net::Lyrics => self.bar.lyrics_at != LyricsAt::Off,
-                Net::Songs => self.feeds.songs,
-                Net::Spotify => true,
                 Net::Updates => self.general.updates,
                 Net::Weather => self.weather.town.is_some(),
                 Net::Calendars => !self.feeds.calendars.is_empty(),
@@ -846,7 +855,7 @@ mod tests {
 
     #[test]
     fn every_connection_can_be_switched_off() {
-        const ALL: [Net; 7] = [Net::Lyrics, Net::Songs, Net::Spotify, Net::Updates, Net::Weather, Net::Calendars, Net::Github];
+        const ALL: [Net; 5] = [Net::Lyrics, Net::Updates, Net::Weather, Net::Calendars, Net::Github];
         let mut c = Config::default();
         // What has to be set up first asks nobody before that.
         assert!(!c.may(Net::Weather) && !c.may(Net::Calendars) && !c.may(Net::Github));
@@ -857,7 +866,6 @@ mod tests {
         // One at a time.
         for (off, net) in [
             ((|c| c.bar.lyrics_at = LyricsAt::Off) as fn(&mut Config), Net::Lyrics),
-            (|c| c.feeds.songs = false, Net::Songs),
             (|c| c.general.updates = false, Net::Updates),
             (|c| c.weather.town = None, Net::Weather),
             (|c| c.feeds.calendars.clear(), Net::Calendars),
@@ -872,7 +880,7 @@ mod tests {
         let back = Config::parse(&toml::to_string_pretty(&c).unwrap());
         assert!(ALL.iter().all(|n| !back.may(*n)));
         // A file from before there was such a switch.
-        assert!(Config::parse("[general]\nupdates = true\n[feeds]\nclipboard = true\n").may(Net::Songs));
+        assert!(Config::parse("[general]\nupdates = true\n[feeds]\nclipboard = true\n").may(Net::Updates));
     }
     #[test]
     fn quiet_by_the_clock() {
@@ -904,16 +912,6 @@ mod tests {
         assert_eq!((c.look.windows, c.look.window_ms, c.look.album_colour), (WindowMotion::Pop, 420, false));
         assert_eq!(Config::parse("[look]\nwindows = \"glide\"").look.windows, WindowMotion::Glide);
     }
-    #[test]
-    fn middle_click_keeps_the_old_default_and_remembers_the_choice() {
-        let mut c = Config::parse("[bar]\nmagnify = false");
-        assert!(!c.bar.middle_click_closes);
-        c.bar.middle_click_closes = true;
-        let saved = Config::parse(&toml::to_string_pretty(&c).unwrap());
-        assert!(saved.bar.middle_click_closes);
-        assert!(!saved.bar.magnify);
-    }
-
     #[test]
     fn peeking_is_on_until_it_is_switched_off() {
         let mut c = Config::parse("[bar]\nmagnify = false");
@@ -1001,6 +999,25 @@ mod tests {
             assert_eq!(c.general.language, lang);
         }
         assert_eq!(Config::parse("[general]\nlanguage = \"unknown\"\n").general.language, "auto");
+    }
+    #[test]
+    fn a_typeface_from_before_is_the_usual_one() {
+        for old in ["", "Arial", "Segoe UI"] {
+            let c = Config::parse(&format!("[look]\nfont = \"{old}\"\nisland_black = true\n"));
+            assert!(c.look.font == Font::BeVietnamPro && c.look.island_black);
+        }
+        assert_eq!(Config::parse("[look]\nfont = \"montserrat\"").look.font, Font::Montserrat);
+        assert_eq!(Font::ALL.len(), 5);
+    }
+    #[test]
+    fn what_is_gone_leaves_the_rest_alone() {
+        let c = Config::parse(
+            "[general]\nreplace_taskbar = false\nname = \"Ola\"\n[search]\nengine = \"brave\"\nfiles = false\n[bar]\nmiddle_click_closes = true\nmagnify = false\n[island]\nshy = false\nstay = true\n[feeds]\nspotify = \"0123\"\nsongs = false\ngithub = \"ola\"\n",
+        );
+        assert_eq!((c.general.name.as_str(), c.search.engine, c.search.files, c.bar.magnify, c.island.stay, c.feeds.github.as_str()), ("Ola", Engine::Google, false, false, true, "ola"));
+        assert_eq!(Config::parse("[search]\nengine = \"bing\"").search.engine, Engine::Bing);
+        let again = toml::to_string_pretty(&c).unwrap();
+        assert!(!["replace_taskbar", "middle_click", "shy", "spotify", "songs", "brave"].iter().any(|k| again.contains(k)));
     }
     #[test]
     fn one_bad_value_costs_one_value() {

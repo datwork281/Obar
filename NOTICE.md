@@ -34,9 +34,17 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-The typeface in `crates/compose/res` is Be Vietnam Pro, Copyright 2021 The Be Vietnam Pro Project Authors
-(https://github.com/bettergui/BeVietnamPro). It is used under the SIL Open Font License 1.1 (https://openfontlicense.org),
-and has been changed: fewer signs, figures of even width except for the 1, and the family name "Obar Sans".
+The typefaces in `crates/compose/res` are used under the SIL Open Font License 1.1, whose text is in `crates/compose/res/OFL.txt`:
+
+- Be Vietnam Pro, Copyright 2021 The Be Vietnam Pro Project Authors (https://github.com/bettergui/BeVietnamPro), as "Obar Sans"
+- Inter, Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter), as "Obar Inter"
+- Nunito, Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito), as "Obar Nunito"
+- Lexend, Copyright 2018 The Lexend Project Authors (https://github.com/googlefonts/lexend), as "Obar Lexend"
+- Montserrat, Copyright 2024 The Montserrat.Git Project Authors (https://github.com/JulietaUla/Montserrat.git), as "Obar Montserrat"
+
+They have been changed: fewer signs, two weights, figures of even width (in Obar Sans except for the 1), and other family names.
+Of the last four the height of the lines and, where they are wide, the size have been changed too;
+`crates/compose/res/makefonts.py` does it.
 
 The names of the banner window of Windows in `crates/platform/res/banners.txt` come from TopNotify
 (https://github.com/SamsidParty/TopNotify), GPL-3.0. The numbers of the messages in `crates/platform/src/marks.rs` were

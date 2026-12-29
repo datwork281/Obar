@@ -1,4 +1,5 @@
 //! Fetching documents, and new versions of the program.
+use smooth_core::feeds::Seen;
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use windows::core::*;
@@ -43,14 +44,6 @@ pub fn get(url: &str) -> Result<String> {
     fetch(url, LIMIT, |_| {}).map(|b| String::from_utf8_lossy(&b).into_owned())
 }
 
-/// HTTPS request with custom method, headers and optional body. Anything but success is an error.
-pub fn request(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&[u8]>) -> Result<String> {
-    let (code, text) = call(method, url, headers, body)?;
-    if !(200..300).contains(&code) {
-        return Err(Error::new(status(code), format!("HTTP {code}")));
-    }
-    Ok(text)
-}
 /// One for the whole program: it keeps connections open for a while, which makes the next request twice as fast.
 fn session() -> Result<*mut c_void> {
     static ONE: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
@@ -68,8 +61,8 @@ fn session() -> Result<*mut c_void> {
     }
     session()
 }
-/// The same, with whatever number and words the server answers.
-pub fn call(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&[u8]>) -> Result<(u32, String)> {
+/// A document of which there is a copy already, and what the server said when it sent that: `None` if it is still the same.
+pub fn renew(url: &str, seen: &Seen) -> Result<Option<(String, Seen)>> {
     allowed(OFFLINE.load(Relaxed))?;
     unsafe {
         let wide: Vec<u16> = url.encode_utf16().collect();
@@ -83,10 +76,9 @@ pub fn call(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&[u8
         let host = HSTRING::from_wide(std::slice::from_raw_parts(u.lpszHostName.0, u.dwHostNameLength as usize));
         let path = HSTRING::from_wide(std::slice::from_raw_parts(u.lpszUrlPath.0, wide.as_ptr_range().end.offset_from(u.lpszUrlPath.0) as usize));
         let c = Handle::new(WinHttpConnect(session()?, &host, u.nPort, 0))?;
-        let verb = HSTRING::from(method);
-        let r = Handle::new(WinHttpOpenRequest(c.0, &verb, &path, None, None, std::ptr::null(), if secure { WINHTTP_FLAG_SECURE } else { Default::default() }))?;
+        let r = Handle::new(WinHttpOpenRequest(c.0, w!("GET"), &path, None, None, std::ptr::null(), if secure { WINHTTP_FLAG_SECURE } else { Default::default() }))?;
         let mut hdr = String::new();
-        for (k, v) in headers {
+        for (k, v) in seen.headers() {
             hdr.push_str(k);
             hdr.push_str(": ");
             hdr.push_str(v);
@@ -94,26 +86,42 @@ pub fn call(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&[u8
         }
         let hdr_u16: Vec<u16> = hdr.encode_utf16().collect();
         let hdr_slice = if hdr_u16.is_empty() { None } else { Some(hdr_u16.as_slice()) };
-        let (ptr, len) = match body {
-            Some(b) if !b.is_empty() => (Some(b.as_ptr() as *const c_void), b.len() as u32),
-            _ => (None, 0),
-        };
-        WinHttpSendRequest(r.0, hdr_slice, ptr, len, len, 0)?;
+        WinHttpSendRequest(r.0, hdr_slice, None, 0, 0, 0)?;
         WinHttpReceiveResponse(r.0, std::ptr::null_mut())?;
         let (mut code, mut n) = (0u32, 4u32);
         WinHttpQueryHeaders(r.0, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, None, Some(&mut code as *mut _ as _), &mut n, std::ptr::null_mut())?;
+        if code == 304 && hdr_slice.is_some() {
+            return Ok(None);
+        }
+        if code != 200 {
+            return Err(Error::new(status(code), format!("HTTP {code}")));
+        }
+        let said = |what: u32| {
+            let mut b = [0u16; 512];
+            let mut n = size_of_val(&b) as u32;
+            let there = WinHttpQueryHeaders(r.0, what, None, Some(b.as_mut_ptr() as _), &mut n, std::ptr::null_mut()).is_ok();
+            if there {
+                String::from_utf16_lossy(&b[..n as usize / 2])
+            } else {
+                String::new()
+            }
+        };
+        let now = Seen { tag: said(WINHTTP_QUERY_ETAG), changed: said(WINHTTP_QUERY_LAST_MODIFIED) };
         let mut out = vec![];
         let mut b = [0u8; 16384];
         loop {
             let mut n = 0;
             WinHttpReadData(r.0, b.as_mut_ptr() as _, b.len() as u32, &mut n)?;
-            if n == 0 || out.len() > LIMIT {
+            if n == 0 {
                 break;
+            }
+            // Half a document would be taken for the whole one from now on.
+            if out.len() > LIMIT {
+                return Err(E_INVALIDARG.into());
             }
             out.extend_from_slice(&b[..n as usize]);
         }
-        let text = String::from_utf8_lossy(&out).into_owned();
-        Ok((code, text))
+        Ok(Some((String::from_utf8_lossy(&out).into_owned(), now)))
     }
 }
 /// The server has answered that there is no such thing.
@@ -212,6 +220,43 @@ mod tests {
         let e = allowed(true).unwrap_err();
         // A missing page would be looked for once more, with another program.
         assert!(e.code() == E_ACCESSDENIED && !missing(&e));
+    }
+    /// A server on this computer that sends a document once and then only says that it is the same.
+    #[test]
+    fn a_document_is_sent_once() {
+        use std::io::{Read, Write};
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://127.0.0.1:{}/a.ics", server.local_addr().unwrap().port());
+        let all = std::thread::spawn(move || {
+            (0..4)
+                .map(|n| {
+                    let (mut s, _) = server.accept().unwrap();
+                    let mut asked = vec![];
+                    let mut b = [0u8; 1024];
+                    while !asked.ends_with(b"\r\n\r\n") {
+                        let k = s.read(&mut b).unwrap();
+                        assert!(k > 0);
+                        asked.extend_from_slice(&b[..k]);
+                    }
+                    let answer = match n {
+                        0 => "200 OK\r\nETag: \"one\"\r\nLast-Modified: Thu, 24 Dec 2026 04:15:00 GMT\r\nContent-Length: 5",
+                        1 => "304 Not Modified",
+                        2 => "500 Broken\r\nContent-Length: 5",
+                        _ => "200 OK\r\nContent-Length: 5",
+                    };
+                    let body = if n == 1 { "" } else { "hello" };
+                    write!(s, "HTTP/1.1 {answer}\r\nConnection: close\r\n\r\n{body}").unwrap();
+                    String::from_utf8(asked).unwrap()
+                })
+                .collect::<Vec<_>>()
+        });
+        let (text, seen) = renew(&url, &Seen::default()).unwrap().unwrap();
+        assert_eq!((text.as_str(), seen.tag.as_str(), seen.changed.as_str()), ("hello", "\"one\"", "Thu, 24 Dec 2026 04:15:00 GMT"));
+        assert_eq!(renew(&url, &seen).unwrap(), None);
+        assert!(renew(&url, &seen).is_err());
+        assert_eq!(renew(&url, &seen).unwrap().unwrap().1, Seen::default());
+        let all = all.join().unwrap();
+        assert!(!all[0].contains("If-None-Match") && all[1].contains("If-None-Match: \"one\"\r\n") && all[1].contains("If-Modified-Since: Thu, 24 Dec 2026 04:15:00 GMT\r\n"));
     }
     #[test]
     fn only_https_is_fetched() {

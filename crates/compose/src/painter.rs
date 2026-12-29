@@ -18,17 +18,30 @@ const ICONS_FALLBACK: &str = "Segoe MDL2 Assets";
 
 /// The typeface of the program, which it brings along.
 const OWN: &str = "Obar Sans";
+/// Every typeface in the program, in two weights.
+const FILES: [&[u8]; 10] = [
+    include_bytes!("../res/ObarSans-Regular.ttf"),
+    include_bytes!("../res/ObarSans-SemiBold.ttf"),
+    include_bytes!("../res/Inter-Regular.ttf"),
+    include_bytes!("../res/Inter-SemiBold.ttf"),
+    include_bytes!("../res/Nunito-Regular.ttf"),
+    include_bytes!("../res/Nunito-SemiBold.ttf"),
+    include_bytes!("../res/Lexend-Regular.ttf"),
+    include_bytes!("../res/Lexend-SemiBold.ttf"),
+    include_bytes!("../res/Montserrat-Regular.ttf"),
+    include_bytes!("../res/Montserrat-SemiBold.ttf"),
+];
 /// What Windows has, should that not load.
 const SYSTEM: (&str, &str) = ("Segoe UI Variable Text", "Segoe UI Variable Display");
 
-/// A collection with just that typeface. Nothing is installed: it is read from the program itself.
+/// A collection with just those typefaces. Nothing is installed: they are read from the program itself.
 unsafe fn own_fonts(dwrite: &IDWriteFactory) -> Result<IDWriteFontCollection> {
     unsafe {
         let f: IDWriteFactory5 = dwrite.cast()?;
         let loader = f.CreateInMemoryFontFileLoader()?;
         f.RegisterFontFileLoader(&loader)?;
         let set = f.CreateFontSetBuilder()?;
-        for data in [&include_bytes!("../res/ObarSans-Regular.ttf")[..], &include_bytes!("../res/ObarSans-SemiBold.ttf")[..]] {
+        for data in FILES {
             // Without an owner the data is copied.
             let file = loader.CreateInMemoryFontFileReference(&f, data.as_ptr() as _, data.len() as u32, None)?;
             set.AddFontFile(&file)?;
@@ -55,6 +68,11 @@ pub struct TextStyle {
     pub wrap: bool,
 }
 
+fn holds(c: &IDWriteFontCollection, name: &str) -> bool {
+    let (mut i, mut ok) = (0, BOOL(0));
+    unsafe { c.FindFamilyName(&HSTRING::from(name), &mut i, &mut ok) }.is_ok() && ok.as_bool()
+}
+
 type Key = (u32, u16, Align, bool, bool);
 
 /// Fonts; the same for every device.
@@ -62,9 +80,8 @@ pub struct Shared {
     dwrite: IDWriteFactory,
     formats: RefCell<HashMap<Key, IDWriteTextFormat>>,
     family: RefCell<(HSTRING, HSTRING)>,
-    /// Where the typeface of the program is, and whether it is the one in use.
+    /// Where the typefaces of the program are.
     own: Option<IDWriteFontCollection>,
-    plain: std::cell::Cell<bool>,
     /// The language of the texts. It decides which typeface stands in for signs that the chosen one does not have.
     locale: RefCell<HSTRING>,
     round: ID2D1StrokeStyle,
@@ -90,7 +107,6 @@ impl Shared {
             Ok(Self {
                 dwrite,
                 own,
-                plain: true.into(),
                 tabular,
                 widths: Default::default(),
                 cut: Default::default(),
@@ -101,15 +117,13 @@ impl Shared {
             })
         }
     }
-    /// Empty name: the program's own typeface.
+    /// One of the typefaces in the program; any other name is the usual one.
     pub fn set_family(&self, name: &str) {
-        let plain = name.is_empty() || !self.has_family(name);
         let (small, large) = match () {
-            _ if !plain => (name, name),
+            _ if self.has_own(name) => (name, name),
             _ if self.own.is_some() => (OWN, OWN),
             _ => SYSTEM,
         };
-        self.plain.set(plain);
         *self.family.borrow_mut() = (small.into(), large.into());
         self.formats.borrow_mut().clear();
         self.widths.borrow_mut().clear();
@@ -127,11 +141,12 @@ impl Shared {
         }
     }
     pub fn has_family(&self, name: &str) -> bool {
-        unsafe {
-            let mut c = None;
-            let (mut i, mut ok) = (0, BOOL(0));
-            self.dwrite.GetSystemFontCollection(&mut c, false).is_ok() && c.is_some_and(|c: IDWriteFontCollection| c.FindFamilyName(&HSTRING::from(name), &mut i, &mut ok).is_ok()) && ok.as_bool()
-        }
+        let mut c = None;
+        unsafe { self.dwrite.GetSystemFontCollection(&mut c, false) }.is_ok() && c.is_some_and(|c| holds(&c, name))
+    }
+    /// Whether the program brings that typeface along.
+    pub fn has_own(&self, name: &str) -> bool {
+        self.own.as_ref().is_some_and(|c| holds(c, name))
     }
     fn format(&self, size: f32, weight: u16, align: Align, wrap: bool, icon: bool) -> Result<IDWriteTextFormat> {
         let key = ((size * 100.0) as u32, weight, align, wrap, icon);
@@ -149,7 +164,7 @@ impl Shared {
             };
             let f = self.dwrite.CreateTextFormat(
                 &name,
-                self.own.as_ref().filter(|_| !icon && self.plain.get()),
+                self.own.as_ref().filter(|_| !icon),
                 DWRITE_FONT_WEIGHT(weight as i32),
                 DWRITE_FONT_STYLE_NORMAL,
                 DWRITE_FONT_STRETCH_NORMAL,
@@ -410,6 +425,27 @@ impl<'a> Painter<'a> {
             let Ok(l) = sh.dwrite.CreateTextLayout(&utf, &f, a.w, a.h) else { return };
             let _ = l.SetTypography(&sh.tabular, DWRITE_TEXT_RANGE { startPosition: 0, length: utf.len() as u32 });
             self.dc.DrawTextLayout(v2(a.x, a.y), &l, &b, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT | D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        }
+    }
+    /// A line in the middle of `a`, in another typeface of the program than the one in use.
+    pub fn specimen(&self, s: &str, a: Rect, family: &str, size: f32, weight: u16, color: Color) {
+        let Some(b) = self.brush(color).filter(|_| self.sees(a)) else { return };
+        let sh = &self.gfx.shared;
+        unsafe {
+            let Ok(f) = sh.dwrite.CreateTextFormat(
+                &HSTRING::from(family),
+                sh.own.as_ref(),
+                DWRITE_FONT_WEIGHT(weight as i32),
+                DWRITE_FONT_STYLE_NORMAL,
+                DWRITE_FONT_STRETCH_NORMAL,
+                size,
+                &*sh.locale.borrow(),
+            ) else {
+                return;
+            };
+            let _ = (f.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER), f.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER), f.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP));
+            let Ok(l) = sh.dwrite.CreateTextLayout(&s.encode_utf16().collect::<Vec<_>>(), &f, a.w, a.h) else { return };
+            self.dc.DrawTextLayout(v2(a.x, a.y), &l, &b, D2D1_DRAW_TEXT_OPTIONS_CLIP);
         }
     }
     pub fn measure(&self, s: &str, size: f32, weight: u16) -> f32 {

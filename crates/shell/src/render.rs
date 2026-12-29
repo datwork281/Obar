@@ -25,7 +25,7 @@ use std::time::{Duration, Instant};
 use windows::core::Result;
 use windows::Win32::System::WinRT::*;
 
-/// `what out.png [light] [en|pl|ru|…] [scale=1.5] [wall=picture.jpg] [accent=#rrggbb]`
+/// `what out.png [light] [en|vi] [scale=1.5] [font=inter] [wall=picture.jpg] [accent=#rrggbb]`
 /// With an accent the picture is used as it is, so that several views can be put back into one scene.
 pub fn run(args: &[String]) -> Result<()> {
     unsafe {
@@ -38,6 +38,10 @@ pub fn run(args: &[String]) -> Result<()> {
         gfx.shared.set_locale(smooth_core::i18n::tag());
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
+        if let Some(f) = val("font").and_then(|v| smooth_core::config::Font::ALL.iter().find(|f| f.name().replace(' ', "").eq_ignore_ascii_case(v))) {
+            st.cfg.look.font = *f;
+            gfx.shared.set_family(f.family());
+        }
         let name = args.first().map_or("bar", |s| s.as_str());
         if name == "layers" {
             let dir = std::path::PathBuf::from(args.get(1).map_or(".", |s| s.as_str()));
@@ -367,31 +371,17 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
             What::Reply
         }
-        "find" | "find-web" | "find-new" | "find-none" => {
-            if let Some(t) = &mut st.track {
-                t.app = if name == "find-web" { "Chrome" } else { "Spotify" }.into();
-            }
-            if name == "find-new" {
-                (st.track, st.cover) = (None, None);
-            }
-            if let Some(c) = &st.cover {
-                st.aura = Some(views::stage::light(&c.0));
-            }
-            let song = |t: &str, a: &str, secs| smooth_core::songs::Song { title: t.into(), artist: a.into(), secs, ..Default::default() };
-            let all = [
-                ("Đêm nay ta đi", "Ban nhạc Quả Cam", 214.0),
-                ("Đêm nay ta đi (bản mộc, thu tại phòng khách nhà ai đó vào một tối mưa rất to)", "Ban nhạc Quả Cam, Hà My, Minh Quân và những người bạn từ thành phố", 251.0),
-                ("Đi đêm", "Hà My", 0.0),
-            ];
-            let songs: Vec<_> = if name == "find" || name == "find-web" { all.iter().cycle().take(12).map(|s| song(s.0, s.1, s.2)).collect() } else { vec![] };
-            if name != "find-new" {
-                st.drafts.insert(Field::Song, TextBox::new("đêm nay"));
-            }
-            st.field = Some(Field::Song);
-            if name == "find" {
-                st.spotify.name = Some("Đạt".into());
-            }
-            st.find = Some(Find { asked: if name == "find-new" { "" } else { "đêm nay" }.into(), chosen: (name == "find").then_some(1), at: 1, songs, ..Default::default() });
+        "settings-fonts" => {
+            st.drafts.insert(Field::Options, TextBox::new(tr("Typeface")));
+            What::Settings(Page::Look)
+        }
+        "settings-calendars" => {
+            st.cfg.feeds.calendars = vec!["https://calendar.google.com/calendar/ical/a/basic.ics".into(), "https://example.com/b.ics".into()];
+            st.broken = st.cfg.feeds.calendars[1..].to_vec();
+            What::Settings(Page::Feeds)
+        }
+        "stage-empty" => {
+            (st.track, st.cover) = (None, None);
             What::Stage
         }
         "settings-found" => {
@@ -1039,6 +1029,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     ];
     st.selected_event = Some((st.events[1].start, st.events[1].title.clone()));
     st.own = vec![OwnEvent { title: "Call the bank".into(), start: day.at(17 * 60 + 30) }];
+    st.weather_at = Some(st.now - 12 * 60);
     st.weather = Some(Weather {
         temp: 17.0,
         feels: 15.4,

@@ -170,7 +170,7 @@ pub fn key(st: &State, w: &What) -> Key {
         // The results are chrome, not a list, and the panel changes size: a page change.
         What::Start => (format!("start{}", st.draft(Field::Search).is_empty()), String::new()),
         What::Update => (format!("update{:?}", std::mem::discriminant(&st.update.stage)), String::new()),
-        What::Stage => (format!("stage{}{}", st.wordless() && st.find.is_none(), st.find.is_some()), stage::list(st)),
+        What::Stage => (format!("stage{}", st.wordless()), stage::list(st)),
         What::Reply => (format!("reply{}", st.answer.as_ref().map_or(0, |a| a.note.id)), String::new()),
         What::Settings(p) => ("settings".into(), if st.draft(Field::Options).trim().is_empty() { format!("{p:?}") } else { "found".into() }),
         w => (format!("{w:?}"), String::new()),

@@ -1,3 +1,15 @@
+## 0.4.0
+- Viền sáng chạy quanh Island khi có nhạc, theo màu ảnh bìa. Tắt được trong Cài đặt, Nội dung Island.
+- Năm kiểu chữ để chọn, xem trước ngay tại chỗ: Be Vietnam Pro, Inter, Nunito, Lexend, Montserrat. Phông nằm sẵn trong Obar, không cần cài, không cần gõ tên. Phông bạn từng tự gõ tên sẽ về Be Vietnam Pro.
+- Thời tiết hiện ngay khi mở Obar, cả khi chưa có mạng, kèm giờ cập nhật. Dự báo cũ quá 12 giờ thì không hiện nữa.
+- Lịch cũng hiện ngay, và một lịch chậm không còn làm các lịch khác phải chờ. Lịch nào không tải được thì Cài đặt báo rõ và Obar thử lại sớm hơn.
+- Obar luôn thay thanh tác vụ Windows, kể cả với ai từng tắt mục này. Thoát hoặc gỡ Obar thì thanh tác vụ trở lại.
+- Island luôn tránh cửa sổ bên dưới.
+- Đã bỏ: tìm bài hát trong nhà hát và kết nối Spotify. Khóa truy cập tài khoản được xóa khỏi máy. Obar vẫn hiện bài Spotify đang phát, kèm lời và nút điều khiển.
+- Đã bỏ: sao lưu cài đặt. File đã lưu trước đây không mở lại được.
+- Đã bỏ: nhấp chuột giữa để đóng ứng dụng. Nhấp giữa luôn mở cửa sổ mới.
+- Đã bỏ: DuckDuckGo và Brave. Ai đang dùng hai nơi này sẽ chuyển sang Google; vẫn còn Bing.
+
 ## 0.3.0
 - Một công tắc tắt hết kết nối mạng của Obar: Cài đặt, Quyền riêng tư, "Kết nối mạng". Khi tắt, Obar không hỏi và không gửi gì. Liên kết vẫn mở trong trình duyệt.
 - Cũng ở trang đó có danh sách những gì cần mạng và gửi tới đâu, kèm công tắc cho lời bài hát, tìm nhạc và tìm bản mới.

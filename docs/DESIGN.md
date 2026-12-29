@@ -80,7 +80,14 @@ For the same reason a spring from a value to the same value is not started at al
 
 If Windows is set to show no animations, values jump and only short fades remain.
 
+The light round the island (`Glass::ring`) is a few strokes along its outline, on top of each other and of different lengths, whose `TrimOffset` the compositor
+moves round for ever. It is only there while music plays, because as long as it is there the graphics card has something to do.
+
 ## Painting
+
+The typefaces are in the program (`FILES` in `compose/painter.rs`) under names of their own, so an installed one is never taken for them. All have the same signs
+and lines of the same height, and none sets the texts of the program wider than Obar Sans, so what fits in one fits in all. `--render <view> out.png vi font=nunito`
+shows a view in one of them and names the texts that do not fit.
 
 A view is a function `fn(&mut Ui)`. It draws itself and, in the same pass, records what it is made of: clickable spots with their action and
 accessible name, and things that must move (progress, wave, caret, running text). The record is then used for hit
@@ -282,6 +289,12 @@ it signs in by itself, and Smooth never sees a token.
 `Config::may` in `core/config.rs` says whether the user has left a connection on, one entry of `Net` for each. Whoever is about to ask for something
 asks there first. Besides that `platform/web.rs`, which every connection of ours goes through, refuses all of them while *Connect to the internet* is
 off, so a place that forgot to ask does not get out either. A new connection needs an entry in `Net`, a line on the privacy page, and one in the README.
+
+What comes from the weather service and from calendars is kept on the disk (`weather.json`, `calendars/`), so there is something to show before the first
+answer. `Kept` in `core/feeds.rs` says how long an answer counts: after half an hour it is time to ask again, after an hour its forecast for the present hour
+stands in for what was measured, after twelve hours it is worth nothing. A calendar is asked for with what the server said about the last copy (`Seen`, in a
+`.seen` file next to it); a server that knows these headers then only answers that nothing has changed. Google's does not. What fails is tried
+again after 1, 2, 5, 10 and then 30 minutes.
 
 ## Files
 

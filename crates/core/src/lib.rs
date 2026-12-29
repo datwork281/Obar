@@ -1,6 +1,5 @@
 //! Everything the shell decides without asking Windows. All of it is unit-tested.
 pub mod aura;
-pub mod backup;
 pub mod bt;
 pub mod bubble;
 pub mod calc;
@@ -27,8 +26,6 @@ pub mod quickadd;
 pub mod release;
 pub mod removal;
 pub mod search;
-pub mod songs;
-pub mod spotify;
 pub mod start_layout;
 pub mod stash;
 pub mod store;

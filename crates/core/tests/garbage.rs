@@ -64,7 +64,11 @@ fn network_answers() {
         &[
             r#"{"current":{"temperature_2m":1.5,"apparent_temperature":-2,"relative_humidity_2m":80,"wind_speed_10m":12,"weather_code":3,"is_day":1},"hourly":{"time":["2026-12-24T00:00"],"temperature_2m":[1],"weather_code":[61],"precipitation_probability":[40]},"daily":{"time":["2026-12-24"],"temperature_2m_min":[0],"temperature_2m_max":[4],"weather_code":[0]}}"#,
         ],
-        |t| drop(feeds::weather(t)),
+        |t| {
+            drop(feeds::weather(t));
+            let k = feeds::Kept { json: t.into(), ..Default::default() };
+            drop(k.read(&feeds::Town { name: String::new(), region: String::new(), lat: 0.0, lon: 0.0 }, 7200));
+        },
     );
     feed(&[r#"<td data-date="2026-12-24" id="c-1" data-level="2"></td><tool-tip for="c-1">13 contributions on December 24th.</tool-tip>"#], |t| drop(feeds::contributions(t)));
     feed(&["\"libraryfolders\"\n{\n \"0\"\n {\n  \"path\"\t\t\"C:\\\\Games\"\n }\n}"], |t| assert!(feeds::vdf(t, "path").len() < 100));

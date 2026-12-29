@@ -301,6 +301,10 @@ fn weather(ui: &mut Ui, mut a: Rect) {
     ui.text(&degrees(st, w.temp), h.cut_left(84.0), 38.0, 600, c.text);
     ui.right(town, rect(h.x, h.y + 10.0, h.w, 22.0), 15.0, 600, c.text);
     ui.right(sky_name(w.sky), rect(h.x, h.y + 32.0, h.w, 18.0), 12.5, 400, c.dim);
+    if let Some(at) = st.weather_at {
+        let at = tr("Updated {}").replace("{}", &st.clock(at.div_euclid(60).rem_euclid(24 * 60)));
+        ui.right(&at, rect(h.x, h.y + 50.0, h.w, 14.0), 10.8, 400, c.faint);
+    }
     a.cut_top(8.0);
     let row = a.cut_top(24.0).columns(3, 4.0);
     for (r, (l, v)) in

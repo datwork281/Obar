@@ -175,24 +175,6 @@ fn feed(s: &str) {
     toast::link(s);
     toast::reply(s);
     toast::activator(s, "App");
-    songs::number(s);
-    spotify::client(s);
-    spotify::callback(s, "s");
-    spotify::callback(&format!("GET /callback?{s}&state=s HTTP/1.1"), "s");
-    spotify::tokens(s, i64::from(u32::MAX), &Default::default());
-    spotify::Tokens::read(s.as_bytes());
-    spotify::name(s);
-    spotify::songs(s);
-    spotify::here(&spotify::devices(s), s);
-    spotify::why(403, s);
-    let one = songs::Song { title: s.into(), artist: s.into(), ..Default::default() };
-    songs::same(&one, s, s);
-    songs::button([s, "Play x by y"].into_iter(), &one);
-    songs::itunes(s, s);
-    for x in songs::read(s).unwrap_or_default() {
-        songs::ask_numbers(&x);
-        songs::words(&x);
-    }
     lyrics::searches(s, s);
     lyrics::at(&lyrics::parse(s), 12.0);
     lyrics::pick(s, 214.0, 3.0);
@@ -205,7 +187,6 @@ fn feed(s: &str) {
     player::program(s, true, std::iter::once((s, s)), &[(s, true)]);
     let c = config::Config::parse(s);
     assert!(config::Look::WINDOW_MS_MIN <= c.look.window_ms && c.look.window_ms <= config::Look::WINDOW_MS_MAX);
-    backup::Backup::read(s);
 }
 
 #[test]

@@ -22,25 +22,6 @@ pub fn json_file() -> Option<String> {
     pick_with("JSON", w!("*.json"))
 }
 
-/// A file written by `where_to`. Blocks as well.
-pub fn backup() -> Option<String> {
-    pick_with(smooth_core::APP, w!("*.obar;*.orangebar"))
-}
-/// Where to write a backup to. Windows asks before it takes the place of another file.
-pub fn where_to(name: &str) -> Option<String> {
-    unsafe {
-        CoUninitialize();
-        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-        let d: IFileSaveDialog = CoCreateInstance(&FileSaveDialog, None, CLSCTX_ALL).ok()?;
-        let label = HSTRING::from(smooth_core::APP);
-        d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(label.as_ptr()), pszSpec: w!("*.obar;*.orangebar") }]).ok()?;
-        d.SetDefaultExtension(&HSTRING::from(smooth_core::backup::ENDING)).ok()?;
-        d.SetFileName(&HSTRING::from(name)).ok()?;
-        d.Show(None).ok()?;
-        d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok().map(smooth_platform::util::take)
-    }
-}
-
 fn pick_with(label: &str, spec: PCWSTR) -> Option<String> {
     unsafe {
         CoUninitialize();

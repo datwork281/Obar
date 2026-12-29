@@ -90,9 +90,7 @@ Bấm vào Island để mở bảng chính, hoặc nhà hát khi đang có nhạ
 ### Nhạc và lời bài hát
 
 - Bấm vào bài hát trên Island để mở nhà hát: bìa lớn, nút điều khiển và âm lượng riêng của ứng dụng phát nhạc. Dùng được với mọi ứng dụng hiện trong ô điều khiển nhạc của Windows.
-- Bấm kính lúp để tìm bài hát hoặc ca sĩ, rồi bấm bài để phát.
-- Chưa kết nối tài khoản vẫn phát được: Obar tự bấm nút phát trong Spotify, cửa sổ Spotify không hiện ra.
-- Kết nối Spotify trong **Cài đặt → Nhạc và lời**: bài phát ngay, không mở cửa sổ Spotify. Cần Premium và một app miễn phí ở [trang nhà phát triển của Spotify](https://developer.spotify.com/dashboard). Mỗi app chỉ dùng được cho vài người, nên mỗi người tạo app của mình.
+- Khi có nhạc, viền sáng chạy quanh Island theo màu ảnh bìa. Tắt được trong **Cài đặt → Nội dung Island**.
 - Có lời cho Spotify và các ứng dụng nhạc cho biết độ dài bài. YouTube và trình duyệt thì bật thêm trong **Cài đặt → Nhạc và lời**. Bấm một câu để nhảy tới đó. Lời lệch nhịp thì chỉnh được cho từng bài.
 - Lời chạy theo nhạc kiểu karaoke, ngay trên Island hoặc trên thanh.
 - Lời lấy từ [LRCLIB](https://lrclib.net). Bài nào ở đó không có lời thì app cũng không có.
@@ -112,7 +110,7 @@ Bấm vào Island để mở bảng chính, hoặc nhà hát khi đang có nhạ
 - Mạng, Wi-Fi, Bluetooth, đầu ra âm thanh, âm lượng từng ứng dụng, độ sáng.
 - Yên tĩnh, tập trung, sáng/tối, chụp hình, bộ chọn màu, đèn đêm.
 - Lịch nằm ngay bên dưới. Gõ câu như `bữa trưa 13:00` để thêm việc.
-- Nối được với lịch khác qua địa chỉ `.ics`.
+- Nối được với lịch khác qua địa chỉ `.ics`. Bản tải gần nhất nằm trên máy, nên lịch và thời tiết hiện ngay khi mở app.
 
 ### Hiệu ứng cửa sổ
 
@@ -248,14 +246,12 @@ App chỉ kết nối mạng cho những việc sau:
 |---|---|---|
 | Lời bài hát | Tên bài và ca sĩ, tới LRCLIB | Bật |
 | Lời cho trình duyệt | Tên video và tên kênh đang phát dài từ 45 giây tới 15 phút, tới LRCLIB | Tắt |
-| Tìm nhạc | Chữ bạn gõ trong ô tìm nhạc, tới Deezer, hoặc Apple nếu Deezer không có. Bài bạn chọn, tới ListenBrainz | Chỉ khi bạn tìm |
-| Tài khoản Spotify | Chữ tìm kiếm và bài bạn chọn, tới Spotify. Khóa truy cập được mã hóa, nằm trên máy bạn | Tắt |
 | Tìm bản mới | Câu hỏi về bản mới nhất, tới GitHub | Bật |
 | Thời tiết | Tên và tọa độ thành phố bạn chọn, tới Open-Meteo | Tắt |
 | Lịch `.ics` | Yêu cầu tới địa chỉ bạn thêm | Tắt |
 | Đóng góp GitHub | Tên người dùng bạn nhập, tới GitHub | Tắt |
 
-Tắt hết bằng một công tắc: **Cài đặt → Quyền riêng tư → Kết nối mạng**. Lời bài hát, tìm nhạc và tìm bản mới cũng có công tắc riêng ở đó.
+Tắt hết bằng một công tắc: **Cài đặt → Quyền riêng tư → Kết nối mạng**. Lời bài hát và tìm bản mới cũng có công tắc riêng ở đó.
 
 Tìm kiếm web mở trong trình duyệt của bạn. Bảng tạm bỏ qua những gì trình quản lý mật khẩu đánh dấu là riêng tư, và tắt được trong **Cài đặt → Quyền riêng tư**. Chữ trong ảnh đã chép do Windows đọc ngay trên máy, có công tắc riêng ở đó.
 
@@ -299,7 +295,7 @@ Dự án này có được nhờ:
 
 - **[Smooth](https://github.com/fursonek/smooth)** của fursonek và các cộng sự, GPL-3.0. Obar là bản sửa đổi từ Smooth.
 - **[Lucent Obsidian](https://github.com/Ayoub-Yone/Lucent-Obsidian)** của Ayoub-Yone, MIT. Hiệu ứng cửa sổ lấy từ đây.
-- **[Be Vietnam Pro](https://github.com/bettergui/BeVietnamPro)**, SIL OFL 1.1, font chữ của app.
+- **[Be Vietnam Pro](https://github.com/bettergui/BeVietnamPro)**, **[Inter](https://github.com/rsms/inter)**, **[Nunito](https://github.com/googlefonts/nunito)**, **[Lexend](https://github.com/googlefonts/lexend)**, **[Montserrat](https://github.com/JulietaUla/Montserrat)**, SIL OFL 1.1, các font chữ của app.
 - **[LRCLIB](https://lrclib.net)** cho lời bài hát, **[Open-Meteo](https://open-meteo.com)** cho thời tiết (CC BY 4.0).
 
 Obar là dự án độc lập, không liên quan đến Microsoft, Spotify, Apple hay dự án Smooth.

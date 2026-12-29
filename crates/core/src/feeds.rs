@@ -63,11 +63,92 @@ pub struct Weather {
     pub days: Vec<(Date, f32, f32, Sky)>,
 }
 
+/// The last answer about the weather, which stays on the disk: there is something to show at once, and without a network.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Kept {
+    pub lat: f64,
+    pub lon: f64,
+    /// When it came, in UTC.
+    pub at: i64,
+    pub json: String,
+}
+impl Kept {
+    /// Every half hour is often enough.
+    pub const EVERY: i64 = 30 * 60;
+    /// Older than this nobody should rely on it.
+    pub const LASTS: i64 = 12 * 3600;
+    pub fn of(&self, t: &Town) -> bool {
+        self.lat == t.lat && self.lon == t.lon
+    }
+    /// Seconds until it is time to ask again; 0 when it is about another town.
+    pub fn due(&self, t: &Town, now: i64) -> i64 {
+        // A clock that was put back must not stop it.
+        if self.of(t) && (self.at..=self.at + Self::EVERY).contains(&now) {
+            self.at + Self::EVERY - now
+        } else {
+            0
+        }
+    }
+    /// What it says about `now`. After an hour that is what was expected for this hour then.
+    pub fn read(&self, t: &Town, now: i64) -> Option<Weather> {
+        let age = now - self.at;
+        if !self.of(t) || !(-60..Self::LASTS).contains(&age) {
+            return None;
+        }
+        if age < 3600 {
+            weather(&self.json)
+        } else {
+            forecast(&self.json, now)
+        }
+    }
+}
+
+/// How long to wait when something could not be fetched for the `failed`th time in a row.
+pub fn again(failed: u32) -> std::time::Duration {
+    let minutes = [1, 2, 5, 10, 30];
+    std::time::Duration::from_secs(60 * minutes[(failed.max(1) as usize - 1).min(minutes.len() - 1)])
+}
+
+/// By what a server knows whether a document is still the one it sent. It says these words, and gets them back.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Seen {
+    pub tag: String,
+    pub changed: String,
+}
+impl Seen {
+    pub fn read(text: &str) -> Seen {
+        let mut l = text.lines().map(|l| l.chars().filter(|c| !c.is_control()).collect::<String>());
+        Seen { tag: l.next().unwrap_or_default(), changed: l.next().unwrap_or_default() }
+    }
+    pub fn text(&self) -> String {
+        format!("{}\n{}\n", self.tag, self.changed)
+    }
+    pub fn headers(&self) -> Vec<(&'static str, &str)> {
+        [("If-None-Match", self.tag.as_str()), ("If-Modified-Since", self.changed.as_str())].into_iter().filter(|h| !h.1.is_empty()).collect()
+    }
+}
+
+/// An earlier answer, read as if it were `now` (UTC).
+fn forecast(json: &str, now: i64) -> Option<Weather> {
+    let v: Value = serde_json::from_str(json).ok()?;
+    let there = now + v["utc_offset_seconds"].as_i64()?;
+    let today = Date::of(there);
+    let mut w = read(&v, &format!("{}T{:02}", today.key(), there.rem_euclid(86_400) / 3600))?;
+    let (hour, temp, sky, _) = *w.hours.first()?;
+    // How warm it feels moves along with how warm it is.
+    (w.feels, w.temp, w.sky, w.day) = (w.feels + temp - w.temp, temp, sky, (6..21).contains(&hour));
+    w.days.retain(|d| d.0 >= today);
+    Some(w)
+}
 pub fn weather(json: &str) -> Option<Weather> {
     let v: Value = serde_json::from_str(json).ok()?;
+    let now = v.get("current")?["time"].as_str()?;
+    read(&v, now)
+}
+fn read(v: &Value, now: &str) -> Option<Weather> {
     let c = v.get("current")?;
     let f = |x: &Value| x.as_f64().unwrap_or(0.0) as f32;
-    let now = c["time"].as_str()?;
     let h = &v["hourly"];
     let hours = h["time"]
         .as_array()?
@@ -157,6 +238,53 @@ mod tests {
         .unwrap();
         assert_eq!((w.sky, w.hours.len(), w.hours[0].0, w.days[0].3), (Sky::Rain, 2, 11, Sky::Storm));
         assert!(weather("{}").is_none());
+    }
+    #[test]
+    fn weather_from_the_disk() {
+        let hours: Vec<String> = (0..48).map(|h| format!("\"2026-12-{:02}T{:02}:00\"", 24 + h / 24, h % 24)).collect();
+        let nums = |f: fn(i32) -> i32| (0..48).map(|h| f(h).to_string()).collect::<Vec<_>>().join(",");
+        let json = format!(
+            r#"{{"utc_offset_seconds":25200,"current":{{"time":"2026-12-24T11:15","temperature_2m":5,"apparent_temperature":3,"wind_speed_10m":9,"relative_humidity_2m":80,"weather_code":61,"is_day":1}},
+          "hourly":{{"time":[{}],"temperature_2m":[{}],"weather_code":[{}],"precipitation_probability":[{}]}},
+          "daily":{{"time":["2026-12-24","2026-12-25"],"temperature_2m_min":[1,2],"temperature_2m_max":[7,8],"weather_code":[95,0]}}}}"#,
+            hours.join(","),
+            nums(|h| h),
+            nums(|_| 0),
+            nums(|_| 0)
+        );
+        // 11:15 in Vietnam is 4:15 in UTC.
+        let at = Date::new(2026, 12, 24).at(4 * 60 + 15);
+        let hue = Town { name: "Huế".into(), region: String::new(), lat: 16.46, lon: 107.59 };
+        let k = Kept { lat: hue.lat, lon: hue.lon, at, json };
+        let k = serde_json::from_str::<Kept>(&serde_json::to_string(&k).unwrap()).unwrap();
+        let w = k.read(&hue, at + 600).unwrap();
+        assert_eq!((w.temp, w.sky, w.hours[0].0), (5.0, Sky::Rain, 11));
+        // Ten hours later it is evening there, and warmer than it was.
+        let w = k.read(&hue, at + 10 * 3600).unwrap();
+        assert_eq!((w.temp, w.feels, w.sky, w.day, w.hours[0].0, w.hours.len(), w.days.len()), (21.0, 19.0, Sky::Clear, false, 21, 24, 2));
+        // One day later.
+        let late = Kept { at: at + 4 * 3600, ..k.clone() };
+        let w = late.read(&hue, at + 13 * 3600).unwrap();
+        assert_eq!((w.hours[0].0, w.days[0].0), (0, Date::new(2026, 12, 25)));
+        assert!(k.read(&hue, at + Kept::LASTS).is_none() && k.read(&hue, at - 3600).is_none());
+        let other = Town { lat: 21.0, ..hue.clone() };
+        assert!(k.read(&other, at).is_none());
+        assert_eq!((k.due(&hue, at), k.due(&hue, at + 600), k.due(&hue, at + 9999), k.due(&hue, at - 9), k.due(&other, at)), (1800, 1200, 0, 0, 0));
+        assert!(Kept::default().read(&hue, 0).is_none());
+    }
+    #[test]
+    fn asks_less_and_less_often() {
+        let m: Vec<u64> = (0..8).map(|n| again(n).as_secs() / 60).collect();
+        assert_eq!(m, [1, 1, 2, 5, 10, 30, 30, 30]);
+    }
+    #[test]
+    fn what_the_server_said_goes_back() {
+        let s = Seen { tag: "W/\"a1\"".into(), changed: "Thu, 24 Dec 2026 04:15:00 GMT".into() };
+        assert_eq!(Seen::read(&s.text()), s);
+        assert_eq!(s.headers(), [("If-None-Match", "W/\"a1\""), ("If-Modified-Since", "Thu, 24 Dec 2026 04:15:00 GMT")]);
+        assert!(Seen::default().headers().is_empty() && Seen::read("").headers().is_empty());
+        // Nothing in the file can add a header of its own.
+        assert_eq!(Seen::read("a\rX: 1\nb").tag, "aX: 1");
     }
     #[test]
     fn reads_contributions() {

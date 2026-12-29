@@ -13,6 +13,7 @@ use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Config, DiskShows, Edge, Glass, Hide, Island, MotionSpeed, MotionStyle, Theme};
 use smooth_core::config::{LyricsAt, Net, WindowMotion};
 use smooth_core::edit::TextBox;
+use smooth_core::feeds::{self, Kept};
 use smooth_core::i18n::tr;
 use smooth_core::jump::Progress;
 use smooth_core::release::{Memory, News, Version};
@@ -108,7 +109,6 @@ pub enum Tick {
     /// The second click of a double click on a tray icon did not come.
     TrayClick,
     /// Ask for the songs that go by what was typed.
-    Songs,
     /// Give a tray app time to take focus or finish exiting.
     TrayMenu,
     /// Hovering a dragged Start app over the center of another app blooms the folder-creation preview.
@@ -256,10 +256,12 @@ pub struct App {
     said: (String, Instant),
     /// A message that came while another one was being answered.
     held: Option<notify::Note>,
-    /// Counts the songs that were chosen.
-    turn: u32,
     /// How many times in a row the screens could not be set up.
     failed: u32,
+    /// The last answer about the weather.
+    kept: Kept,
+    /// How many times in a row the weather and the calendars could not be fetched.
+    missed: (u32, u32),
     pub tray_click: Option<(usize, Instant)>,
     /// Apps being started, how many windows each had before, and how many hops are left.
     starting: Vec<(String, usize, u32)>,
@@ -320,7 +322,7 @@ impl App {
         let (host, shell_hook) = win::host()?;
         let (link, rx) = Link::new(host);
         let gfx = Gfx::new()?;
-        gfx.shared.set_family(&cfg.look.font);
+        gfx.shared.set_family(cfg.look.font.family());
         let mut st = State::new(cfg, look);
         st.user = util::user_name();
         st.downloads_dir = util::downloads_dir();
@@ -399,8 +401,9 @@ impl App {
             used: (String::new(), util::now()),
             said: (String::new(), Instant::now()),
             held: None,
-            turn: 0,
             failed: 0,
+            kept: jobs::weather_kept(),
+            missed: (0, 0),
             tray_click: None,
             starting: vec![],
             switch_all: vec![],
@@ -447,7 +450,6 @@ impl App {
         os::apps::watch(a.link.post(|()| Msg::AppsChanged));
         os::desktops::watch(a.link.post(Msg::Desktops));
         a.refresh_apps();
-        jobs::spotify(&a.link);
         a.wallpaper();
         a.power();
         let now = Instant::now();
@@ -470,6 +472,15 @@ impl App {
         match self.timers.iter_mut().find(|x| x.0 == t) {
             Some(x) => x.1 = x.1.min(when),
             None => self.timers.push((t, when)),
+        }
+    }
+    /// The weather as the last answer has it, as long as that is worth something.
+    fn show_weather(&mut self) {
+        let w = self.st.cfg.weather.town.as_ref().and_then(|t| self.kept.read(t, util::now()));
+        self.st.weather_at = w.as_ref().map(|_| util::to_local(self.kept.at));
+        if self.st.weather != w {
+            self.st.weather = w;
+            self.dirty |= topic::WEATHER;
         }
     }
     /// Ask for the words of a new song.
@@ -627,7 +638,7 @@ impl App {
         self.check_focus();
         self.demand();
         // Only visible app icons on the window's screen (or the sole main bar).
-        let replace = !self.run.trial && self.st.cfg.general.replace_taskbar && self.visible && !self.game;
+        let replace = !self.run.trial && self.visible && !self.game;
         win::minimize_targets(self.st.wins.iter().filter_map(|w| {
             if !replace {
                 return None;
@@ -881,14 +892,6 @@ impl App {
                     jobs::files(&self.link, q, often, self.st.cfg.search.everywhere);
                 }
             }
-            Tick::Songs => {
-                let q = self.st.draft(Field::Song).trim().to_string();
-                if let Some(f) = self.st.find.as_mut().filter(|_| q.chars().count() >= 2 && self.st.cfg.may(Net::Songs)) {
-                    f.looking = true;
-                    jobs::songs(&self.link, q, self.st.spotify.name.is_some());
-                    self.dirty |= topic::SEARCH;
-                }
-            }
             Tick::Towns => {
                 let q = self.st.draft(Field::Town).trim().to_string();
                 if q.chars().count() >= 2 && self.st.cfg.general.online {
@@ -905,15 +908,20 @@ impl App {
                 self.after(Tick::Rescan, 10_000);
             }
             Tick::Weather => {
+                self.show_weather();
                 if let Some(t) = self.st.cfg.weather.town.as_ref().filter(|_| self.st.cfg.may(Net::Weather)) {
-                    jobs::weather(&self.link, t);
-                    self.after(Tick::Weather, 30 * 60_000);
+                    let left = self.kept.due(t, util::now());
+                    if left == 0 {
+                        jobs::weather(&self.link, t);
+                    }
+                    self.after(Tick::Weather, if left > 0 { left as u64 } else { Kept::EVERY as u64 } * 1000);
                 }
             }
             Tick::Calendars => {
                 let urls = self.st.cfg.feeds.calendars.clone();
                 if !urls.is_empty() {
-                    jobs::calendars(&self.link, urls);
+                    // What was there last time is shown until the answers have come.
+                    jobs::calendars(&self.link, urls, self.st.events.is_empty());
                     self.after(Tick::Calendars, 30 * 60_000);
                 }
             }
@@ -986,11 +994,6 @@ impl App {
                 // Clicking anywhere else closes what is open. If it is on another screen, the keyboard has only gone there.
                 let here = |p: &Option<Panel>| p.as_ref().is_some_and(|p| self.screen(p.monitor).is_none_or(|s| s.input == h));
                 // What is in the middle of the screen is a window of its own, and stays next to the others.
-                // Spotify comes forward while it is told what to play, and leaves again.
-                let choosing = self.panel() == Some(&What::Stage) && self.st.find.as_ref().is_some_and(|f| f.chosen.is_some());
-                if !on && choosing {
-                    return;
-                }
                 if !on && !self.soft && here(&self.shown.panel) && !self.panel().is_some_and(in_the_middle) {
                     self.close(false);
                 } else if !on {
@@ -1453,60 +1456,45 @@ impl App {
                     self.dirty |= topic::SEARCH;
                 }
             }
-            Msg::Songs(q, v) => {
-                // A cover that did not come gets another chance.
-                st.icons.borrow_mut().retain(|k, p| p.is_some() || !k.starts_with(crate::icons::COVER));
-                if st.draft(Field::Song).trim() == q {
-                    if let Some(f) = &mut st.find {
-                        (f.looking, f.silent, f.at, f.asked, f.songs, f.trouble) = (false, v.is_none(), 0, q, v.unwrap_or_default(), None);
-                        self.dirty |= topic::SEARCH;
-                    }
-                }
-            }
-            Msg::MoreSongs(q, v) => {
-                if let Some(f) = st.find.as_mut().filter(|f| f.asked == q) {
-                    for s in v {
-                        if !f.songs.iter().any(|x| x.uri == s.uri) {
-                            f.songs.push(s);
+            Msg::Answered(id, went) => self.answered(id, went),
+            Msg::Weather(k) => {
+                match k {
+                    Some(k) => {
+                        self.missed.0 = 0;
+                        // Another town may have been chosen since.
+                        if st.cfg.weather.town.as_ref().is_some_and(|t| k.of(t)) {
+                            self.kept = k;
                         }
                     }
-                    self.dirty |= topic::SEARCH;
+                    // Perhaps there is no network yet.
+                    None => {
+                        self.missed.0 += 1;
+                        self.later(Tick::Weather, feeds::again(self.missed.0).as_millis() as u64);
+                    }
                 }
+                self.show_weather();
             }
-            Msg::Spotify(said) => {
-                let was = std::mem::take(&mut st.spotify);
-                match said {
-                    Ok(name) => st.spotify.name = name,
-                    // Somebody who gave up may have begun anew meanwhile.
-                    Err(e) => st.spotify.trouble = Some(e),
-                }
-                self.dirty |= topic::VIEW | topic::SEARCH;
-                if let Some(n) = st.spotify.name.clone().filter(|_| was.waiting) {
-                    self.say(tr("Connected to Spotify"), &n);
-                }
-            }
-            Msg::Played(turn, how) => self.played(turn, how),
-            Msg::Answered(id, went) => self.answered(id, went),
-            Msg::Weather(w) => match w {
-                Some(w) => {
-                    st.weather = Some(w);
-                    self.dirty |= topic::WEATHER;
-                }
-                // Perhaps there is no network yet.
-                None => self.later(Tick::Weather, 60_000),
-            },
             Msg::Towns(v) => {
                 st.towns = v;
                 self.dirty |= topic::VIEW;
             }
-            Msg::Events(v) => {
+            // About calendars that are no longer the ones that are set.
+            Msg::Events(of, ..) if of != st.cfg.feeds.calendars => {}
+            Msg::Events(_, v, broken) => {
                 st.events = v;
+                // Without an answer yet there is nothing to say about them.
+                if let Some(broken) = broken.filter(|_| st.cfg.may(Net::Calendars)) {
+                    self.missed.1 = if broken.is_empty() { 0 } else { self.missed.1 + 1 };
+                    if st.broken != broken {
+                        st.broken = broken;
+                        self.dirty |= topic::VIEW;
+                    }
+                    if self.missed.1 > 0 {
+                        self.later(Tick::Calendars, feeds::again(self.missed.1).as_millis() as u64);
+                    }
+                }
                 self.dirty |= topic::AGENDA;
             }
-            Msg::BackedUp(Ok(path)) => self.say(tr("Settings saved"), &path),
-            Msg::BackedUp(Err(e)) => self.say(tr("That did not work"), &e),
-            Msg::Backup(None) => self.say(tr("That did not work"), tr("This is not a file with settings of Obar")),
-            Msg::Backup(Some(b)) => self.bring_back(*b),
             Msg::ImportStartLayout(path) => {
                 self.import_start_layout(&path);
             }
@@ -1753,28 +1741,21 @@ impl App {
     /// Hide the taskbar, take the keys: whatever the settings say.
     pub fn take_over(&mut self) {
         self.take_keys();
-        let g = &self.st.cfg.general;
-        let on = !self.run.trial;
-        if on && g.replace_taskbar {
+        if !self.run.trial {
             taskbar::hide();
             self.after(Tick::Cover, 500);
             // Better before there is a tray host of ours in between, but not at any price.
             taskbar::finish(Duration::from_millis(300));
             tray::start(self.link.post(Msg::Tray), self.link.post(Msg::Mark));
             self.after(Tick::Marks, 1500);
-        } else if on {
-            tray::stop();
-            taskbar::give_back(Duration::ZERO);
-            self.st.tray.clear();
-            (self.st.progress, self.st.overlays, self.st.buttons) = Default::default();
         }
         self.reserve();
     }
     /// Keep maximised windows off the bar, or keep an eye on whether they reach it.
     fn reserve(&mut self) {
         let c = &self.st.cfg;
-        wins::FOLLOW.store(c.bar.hide == Hide::Covered || c.island.shy, Relaxed);
-        let on = c.bar.reserve_space && c.bar.hide == Hide::Never && c.general.replace_taskbar && !self.run.trial;
+        wins::FOLLOW.store(c.bar.hide == Hide::Covered, Relaxed);
+        let on = c.bar.reserve_space && c.bar.hide == Hide::Never && !self.run.trial;
         for s in &mut self.screens {
             s.reserve(&self.st, on);
         }
@@ -1894,7 +1875,7 @@ impl App {
             if self.st.cfg.bar.hide == Hide::Covered && self.st.wins.iter().any(reaches) {
                 self.reached.push(s.m.id);
             }
-            if self.st.cfg.island.shy && (self.st.cfg.bar.edge == Edge::Top || self.st.cfg.bar.pill_top()) {
+            if self.st.cfg.bar.edge == Edge::Top || self.st.cfg.bar.pill_top() {
                 let there = s.pill_place(&self.st);
                 let windows: Vec<isize> = self.st.wins.iter().filter(|w| !w.minimized && wins::reaches(w.hwnd, s.m.id, there)).map(|w| w.hwnd).collect();
                 if windows.is_empty() {
@@ -2034,7 +2015,7 @@ impl App {
             return;
         }
         let c = &self.st.cfg;
-        let off = c.look.native_off && c.look.windows != WindowMotion::Off && c.general.replace_taskbar;
+        let off = c.look.native_off && c.look.windows != WindowMotion::Off;
         util::thread("native-motion", move || crate::install::native_motion(off));
     }
     /// Has the pill something to say that is worth coming out for? Over a video only the volume is.
@@ -2258,10 +2239,6 @@ impl App {
             What::Clips => self.open_clips(),
             What::Stage => {
                 self.st.looking_until = None;
-                // With nothing on there is only one thing to do here.
-                if self.st.track.is_none() && self.st.find.is_none() {
-                    self.find_song();
-                }
                 self.lyrics_for_track();
                 self.later(Tick::Lyrics, 0);
             }
@@ -2304,15 +2281,7 @@ impl App {
             What::Settings(page) => {
                 self.st.settings_page = *page;
                 let c = &self.st.cfg;
-                for (f, t) in [
-                    (Field::Name, &c.general.name),
-                    (Field::Font, &c.look.font),
-                    (Field::Accent, &c.look.accent),
-                    (Field::Words, &c.island.words),
-                    (Field::Options, &String::new()),
-                    (Field::Github, &c.feeds.github),
-                    (Field::Spotify, &c.feeds.spotify),
-                ] {
+                for (f, t) in [(Field::Name, &c.general.name), (Field::Accent, &c.look.accent), (Field::Words, &c.island.words), (Field::Options, &String::new()), (Field::Github, &c.feeds.github)] {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
                 self.st.autostart = crate::install::autostart();
@@ -2340,10 +2309,6 @@ impl App {
         self.forget_password();
         if matches!(p.what, What::Welcome(_)) && !self.st.cfg.general.welcomed {
             self.set(|c| c.general.welcomed = true);
-        }
-        if p.what == What::Stage {
-            self.st.find = None;
-            self.cancel(Tick::Songs);
         }
         let _ = self.to.audio.send(audio::Cmd::Watch(false));
         self.focus = None;
@@ -2643,82 +2608,6 @@ impl App {
             }
         }
     }
-    /// Look for a song on the stage, or stop looking.
-    pub fn find_song(&mut self) {
-        self.dirty |= topic::VIEW | topic::SEARCH;
-        if self.st.find.take().is_some() {
-            self.cancel(Tick::Songs);
-            return self.set_field(None);
-        }
-        if !self.st.cfg.may(Net::Songs) {
-            return self.say(tr("Finding music is switched off"), tr("Switch it on in Settings, Privacy"));
-        }
-        self.st.find = Some(Default::default());
-        if self.st.spotify.name.is_some() && !self.run.hands_off {
-            util::thread("spotify", os::spotify::ready);
-        }
-        self.st.drafts.insert(Field::Song, TextBox::default());
-        self.set_field(Some(Field::Song));
-    }
-    pub fn play_song(&mut self, i: usize) {
-        let Some(s) = self.st.find.as_ref().filter(|f| f.chosen != Some(i)).and_then(|f| f.songs.get(i).cloned()) else { return };
-        let (spotify, own) = (self.st.spotify_plays(), self.st.spotify.name.is_some());
-        if !spotify {
-            let url = format!("https://music.youtube.com/search?q={}", smooth_core::search::encode(&smooth_core::songs::words(&s)));
-            self.expect();
-            self.close(false);
-            util::thread("open", move || {
-                util::open(&url);
-            });
-            return;
-        }
-        if let Some(f) = &mut self.st.find {
-            (f.at, f.chosen, f.trouble) = (i, Some(i), None);
-        }
-        self.dirty |= topic::SEARCH;
-        wins::let_forward();
-        // What was chosen before this one is given up, and what comes of it is not listened to.
-        self.turn = os::songs::choose();
-        if !self.run.hands_off {
-            jobs::play(&self.link, s, own, self.turn);
-        }
-    }
-    fn played(&mut self, turn: u32, how: std::result::Result<(), Option<smooth_core::spotify::No>>) {
-        if turn != self.turn {
-            return;
-        }
-        let chosen = self.st.find.as_mut().and_then(|f| {
-            let i = f.chosen.take()?;
-            f.songs.get(i).cloned()
-        });
-        let Some(s) = chosen else { return };
-        self.dirty |= topic::SEARCH;
-        if self.panel() != Some(&What::Stage) {
-            return;
-        }
-        if let Err(Some(e)) = how {
-            // The song can be tried again from where it is.
-            if e == smooth_core::spotify::No::SignIn {
-                self.st.spotify = crate::state::Account { trouble: Some(e), ..Default::default() };
-            }
-            if let Some(f) = &mut self.st.find {
-                f.trouble = Some(e);
-            }
-            return;
-        }
-        if how.is_ok() {
-            // Back to the stage, and to the words of the new song.
-            self.find_song();
-            let h = self.shown.panel.as_ref().and_then(|p| self.screen(p.monitor)).map(|s| s.input);
-            if let Some(h) = h.filter(|h| !self.run.hands_off && wins::foreground() != *h) {
-                win::focus(h);
-            }
-        } else {
-            // Spotify is in front and shows it.
-            self.close(false);
-            self.say(tr("Press play in Spotify"), &s.title);
-        }
-    }
     /// A message of our own.
     pub fn say(&mut self, title: &str, body: &str) {
         let n = notify::Note {
@@ -2737,23 +2626,6 @@ impl App {
         self.st.toast = Some(Toast { note: n, until: Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64), to: To::Sender });
         crate::uia::announce(self, &format!("{title} {body}"));
         self.dirty |= topic::NOTES;
-    }
-    /// Settings from a file take the place of the ones of now. Those are kept in the data folder, in case it was a mistake.
-    fn bring_back(&mut self, b: smooth_core::backup::Backup) {
-        let st = &self.st;
-        let now = smooth_core::backup::Backup::new(&st.cfg, &st.todos, &st.own, &st.shifts).map(|b| b.text());
-        let kept = now.is_some_and(|t| store::write_atomic(&file("before.obar"), t.as_bytes()).is_ok());
-        if !kept {
-            return self.say(tr("That did not work"), tr("The settings of now could not be kept, so nothing was changed"));
-        }
-        let cfg = b.config();
-        (self.st.todos, self.st.own, self.st.shifts) = (b.todos, b.events, b.lyrics);
-        let _ = store::save(&file("lyrics.json"), &self.st.shifts);
-        (self.unsaved.todos, self.unsaved.own) = (true, true);
-        self.after(Tick::Save, 0);
-        self.set(|c| *c = cfg);
-        self.dirty = topic::ALL;
-        self.say(tr("Your settings are back"), tr("The ones before are in the data folder, as before.obar"));
     }
     /// Import Start folders and pinned apps from a JSON layout file.
     pub fn import_start_layout(&mut self, path: &str) -> bool {
@@ -3046,12 +2918,12 @@ impl App {
                 self.lyrics_for_track();
             }
         }
-        if was.look.native_off != now.look.native_off || was.look.windows != now.look.windows || was.general.replace_taskbar != now.general.replace_taskbar {
+        if was.look.native_off != now.look.native_off || was.look.windows != now.look.windows {
             self.native_motion();
         }
         if was.look != now.look || was.general.language != now.general.language {
             if was.look.font != now.look.font {
-                self.gfx.shared.set_family(&now.look.font);
+                self.gfx.shared.set_family(now.look.font.family());
             }
             self.look();
             if was.look.glass != now.look.glass {
@@ -3106,9 +2978,9 @@ impl App {
         }
         let g = |c: &Config| {
             let g = &c.general;
-            (g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, c.bar.hide)
+            (g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, c.bar.hide)
         };
-        if g(&was) != g(&now) || was.island.shy != now.island.shy {
+        if g(&was) != g(&now) {
             self.take_over();
             self.look_around();
         }
@@ -3116,12 +2988,15 @@ impl App {
             self.drop_shot();
         }
         if was.weather.town != now.weather.town {
-            self.st.weather = None;
+            self.missed.0 = 0;
+            self.show_weather();
             self.st.towns.clear();
             self.later(Tick::Weather, 0);
         }
         if was.feeds.calendars != now.feeds.calendars {
             self.st.events.clear();
+            self.st.broken.clear();
+            self.missed.1 = 0;
             self.later(Tick::Calendars, 0);
         }
         if now.reads_notifications() != self.to.notes.is_some() {

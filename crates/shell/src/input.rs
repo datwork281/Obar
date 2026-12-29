@@ -607,9 +607,7 @@ impl App {
                         self.act(act, at);
                     }
                     Button::Middle => match spot.act {
-                        Act::App(id) if slot == Slot::Bar(Island::Apps) && self.st.cfg.bar.middle_click_closes => self.act(Act::CloseApp(id), at),
                         Act::App(id) => self.act(Act::NewWindow(id), at),
-                        Act::Button(w) if self.st.cfg.bar.middle_click_closes => self.act(Act::CloseWindow(w), at),
                         Act::Button(w) => {
                             if let Some(id) = self.st.owner.get(&w).cloned() {
                                 self.act(Act::NewWindow(id), at)
@@ -1087,7 +1085,7 @@ impl App {
             let what = s.what.clone();
             s.page.scroll(cx, &what, -delta as f32 / 120.0 * NOTCH)
         });
-        if self.screens[n].surface(slot).is_some_and(|s| s.what == What::Stage && self.st.find.is_none()) {
+        if self.screens[n].surface(slot).is_some_and(|s| s.what == What::Stage) {
             self.st.looking_until = Some(Instant::now() + LOOK_AROUND);
             self.after(Tick::LookedAround, LOOK_AROUND.as_millis() as u64);
         }
@@ -1143,7 +1141,6 @@ impl App {
         match self.panel()? {
             What::Start => Some(Field::Search),
             What::Clips => Some(Field::Clips),
-            What::Stage if self.st.find.is_some() => Some(Field::Song),
             _ => None,
         }
     }
@@ -1275,15 +1272,6 @@ impl App {
                 self.dirty |= topic::SEARCH;
             }
             Field::Town => self.later(Tick::Towns, 350),
-            Field::Song => {
-                let empty = self.st.draft(f).trim().is_empty();
-                if let Some(x) = self.st.find.as_mut().filter(|x| empty && x.chosen.is_none()) {
-                    *x = Default::default();
-                }
-                // Not at every letter: others use these catalogues too.
-                self.later(Tick::Songs, if self.st.spotify.name.is_some() { 220 } else { 450 });
-                self.dirty |= topic::SEARCH;
-            }
             Field::Filter => self.filter_switcher(),
             Field::Clips => self.first_clip(),
             _ => {}
@@ -1327,7 +1315,6 @@ impl App {
             VK_ESCAPE if self.panel() == Some(&What::Start) && self.st.letters && !searching => return self.act(Act::Letters, self.keyboard()),
             VK_ESCAPE => {
                 match self.st.field {
-                    Some(Field::Song) if self.st.track.is_some() => self.find_song(),
                     Some(f) if !self.st.draft(f).is_empty() && matches!(f, Field::Search | Field::Filter | Field::Clips) => {
                         self.st.drafts.insert(f, TextBox::default());
                         self.dirty |= topic::EDIT;
@@ -1371,15 +1358,6 @@ impl App {
                 if n > 0 {
                     self.st.selected = (self.st.selected + if k == VK_UP { n - 1 } else { 1 }) % n;
                     self.dirty |= topic::SEARCH;
-                }
-                return;
-            }
-            VK_UP | VK_DOWN if self.st.field == Some(Field::Song) && self.focus.is_none() => {
-                if let Some(f) = self.st.find.as_mut().filter(|f| !f.songs.is_empty()) {
-                    let n = f.songs.len();
-                    f.at = (f.at + if k == VK_UP { n - 1 } else { 1 }) % n;
-                    self.dirty |= topic::SEARCH;
-                    self.reveal = true;
                 }
                 return;
             }

@@ -25,8 +25,6 @@ pub mod privacy;
 pub mod read;
 pub mod reply;
 mod shot;
-pub mod songs;
-pub mod spotify;
 pub mod sqlite;
 pub mod stats;
 pub mod taskbar;
