@@ -1,5 +1,9 @@
 # Tiến độ
 
+## Dự định cho 0.5.0
+- Đổi đơn vị trong ô tìm: gõ `5 km to mi`, `70 kg to lb` ra số luôn, không cần mạng.
+- Live Activities: Island hiện tiến độ tải hay chép file của app nào báo tiến độ cho Windows. Số này Obar đã đọc để vẽ lên biểu tượng.
+
 ## 0.4.0 (29-12-2026), chưa phát hành
 
 **Đã làm**
