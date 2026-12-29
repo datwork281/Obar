@@ -16,6 +16,8 @@ use windows::Win32::System::IO::*;
 
 struct Disk {
     letter: char,
+    /// `C:`, or a folder that stands in for a whole disk in a test. Without a stroke at the end.
+    root: String,
     names: RwLock<Names>,
     ready: AtomicBool,
     /// What appeared since somebody last looked.
@@ -38,9 +40,9 @@ fn file(letter: char) -> PathBuf {
 
 /// Start or stop. After stopping nothing of it is left, neither in memory nor on the disk.
 pub fn run(on: bool) {
-    on_these(on, crate::stats::fixed)
+    on_these(on, || crate::stats::fixed().into_iter().map(|l| format!("{l}:")).collect())
 }
-fn on_these(on: bool, letters: impl FnOnce() -> Vec<char>) {
+fn on_these(on: bool, roots: impl FnOnce() -> Vec<String>) {
     let Ok(mut d) = DISKS.lock() else { return };
     if on == d.is_some() {
         return;
@@ -63,11 +65,12 @@ fn on_these(on: bool, letters: impl FnOnce() -> Vec<char>) {
         });
         return;
     }
-    let all: Vec<_> = letters()
+    let all: Vec<_> = roots()
         .into_iter()
-        .map(|letter| {
-            let names = RwLock::new(Names::of(&format!("{letter}:")));
-            Arc::new(Disk { letter, names, ready: AtomicBool::new(false), news: Default::default(), missed: AtomicBool::new(false), watch: Mutex::new(None) })
+        .filter_map(|root| {
+            let letter = root.chars().next()?;
+            let names = RwLock::new(Names::of(&root));
+            Some(Arc::new(Disk { letter, root, names, ready: AtomicBool::new(false), news: Default::default(), missed: AtomicBool::new(false), watch: Mutex::new(None) }))
         })
         .collect();
     *d = Some(all.clone());
@@ -107,7 +110,7 @@ pub(crate) fn check(q: &Query, found: impl Iterator<Item = (String, i32)>, now: 
 fn keep(all: Vec<Arc<Disk>>, turn: u64) {
     let wanted = move || TURN.load(SeqCst) == turn;
     for d in &all {
-        if let Some(n) = Names::load(&file(d.letter), &format!("{}:", d.letter)) {
+        if let Some(n) = Names::load(&file(d.letter), &d.root) {
             put(d, n);
         }
     }
@@ -125,9 +128,8 @@ fn keep(all: Vec<Arc<Disk>>, turn: u64) {
         }
     }
     let read = |d: &Disk| {
-        let root = format!("{}:", d.letter);
         d.missed.store(false, SeqCst);
-        if let Some(n) = Names::read(&root, Path::new(&format!("{root}\\")), &wanted) {
+        if let Some(n) = Names::read(&d.root, Path::new(&format!("{}\\", d.root)), &wanted) {
             if wanted() {
                 let _ = n.save(&file(d.letter));
                 put(d, n);
@@ -139,7 +141,7 @@ fn keep(all: Vec<Arc<Disk>>, turn: u64) {
     while rest(2, &wanted) {
         for d in &all {
             let news = d.news.lock().map(|mut n| std::mem::take(&mut *n)).unwrap_or_default();
-            let root = format!("{}:\\", d.letter);
+            let root = format!("{}\\", d.root);
             for rel in news {
                 Names::came(&d.names, Path::new(&root), &rel, &wanted);
             }
@@ -189,7 +191,7 @@ fn unplugs(letter: char) -> bool {
 /// Write down what appears on a disk until nobody wants to know any more.
 fn watch(d: &Disk, wanted: &dyn Fn() -> bool) {
     unsafe {
-        let root = HSTRING::from(format!("{}:\\", d.letter));
+        let root = HSTRING::from(format!("{}\\", d.root));
         let Ok(h) = CreateFileW(&root, FILE_LIST_DIRECTORY.0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, None, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, None) else {
             d.missed.store(true, SeqCst);
             return;
@@ -271,9 +273,17 @@ mod tests {
             news(&b[..cut]);
         }
     }
-    /// From the start to the end, on the disk that every test has.
+    /// From the start to the end. A folder stands in for the disk: how long a whole one takes depends on the computer.
     #[test]
     fn reads_follows_and_forgets() {
+        from_start_to_end(|place| place.to_string_lossy().into_owned());
+    }
+    #[test]
+    #[ignore = "reads the whole disk of the user"]
+    fn reads_follows_and_forgets_a_whole_disk() {
+        from_start_to_end(|place| place.to_string_lossy()[..2].to_string());
+    }
+    fn from_start_to_end(root: impl Fn(&Path) -> String) {
         let place = PathBuf::from(std::env::var("USERPROFILE").unwrap()).join("obar names test");
         let _ = std::fs::remove_dir_all(&place);
         std::fs::create_dir_all(place.join("Hồ sơ")).unwrap();
@@ -283,7 +293,7 @@ mod tests {
         let _ = std::fs::remove_file(file(letter));
         // In a folder of the user: at the top of the disk only an administrator may make files.
         let later = place.join("đơn xin nghỉ.txt");
-        on_these(true, || vec![letter]);
+        on_these(true, || vec![root(&place)]);
         let until = |what: &dyn Fn() -> bool, secs| {
             (0..secs * 10).any(|_| {
                 what() || {
@@ -310,7 +320,15 @@ mod tests {
     fn watches_a_folder() {
         // The same calls, on a disk that is there in every test.
         let letter = std::env::temp_dir().to_string_lossy().chars().next().unwrap();
-        let d = Arc::new(Disk { letter, names: RwLock::new(Names::of("X:")), ready: AtomicBool::new(true), news: Default::default(), missed: AtomicBool::new(false), watch: Mutex::new(None) });
+        let d = Arc::new(Disk {
+            letter,
+            root: format!("{letter}:"),
+            names: RwLock::new(Names::of("X:")),
+            ready: AtomicBool::new(true),
+            news: Default::default(),
+            missed: AtomicBool::new(false),
+            watch: Mutex::new(None),
+        });
         let on = Arc::new(AtomicBool::new(true));
         let (d2, on2) = (d.clone(), on.clone());
         let t = std::thread::spawn(move || watch(&d2, &|| on2.load(SeqCst)));

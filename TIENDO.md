@@ -12,6 +12,7 @@ Kho: `datwork281/Obar`. Số phiên bản đặt lại từ đầu: 0.1.0 này c
 - 379 test qua, 16 bị bỏ qua. Clippy và fmt sạch.
 - Bản `--try` trên một desktop ẩn, dữ liệu riêng, chuột giả: gọi Island, thu khi chuột rời, kéo lên, khóa 5 giây, phải rời ra rồi vào lại, bấm lệch vài px vẫn mở bảng; xóa và hoàn tác một việc; về mặc định và hoàn tác ở trang Island.
 - Vẽ các màn hình mới ra file và xem bằng mắt.
+- GitHub tự kiểm tra lần đầu: định dạng, clippy và build qua; test `reads_follows_and_forgets` hỏng vì đọc cả ổ C: không kịp trong 60 giây. Nay test chỉ đọc một thư mục nhỏ; bản đọc cả ổ là test chạy tay. Chưa chạy lại trên GitHub, và các test sau nó (`shapes`, `shell`) chưa từng chạy ở đó.
 
 **Chưa kiểm**
 - Tiến độ tải với một lượt tải thật; mới vẽ bằng số mẫu.
