@@ -7,6 +7,16 @@ Dọn code, làm sau khi phát hành 0.1.0. Người dùng không thấy gì đ�
 - Dọn dấu cũ của Smooth: `.github/announce.py` còn trỏ về kho và ảnh của Smooth; tên cửa sổ ngầm còn là `SmoothShell` (`win.rs`, `guard.rs`). Đổi tên cửa sổ thì phải thử nâng cấp từ 0.1.0, vì bản mới tìm bản cũ qua tên này.
 - Giữ nguyên: tên `smooth-*` trong code, ghi công Smooth, GPL-3.0.
 
+## Dự định cho 0.2.0
+Ý lấy từ ghi chú phát hành Smooth 0.7.0 và 0.7.1. Tự viết; muốn lấy code của Smooth thì hỏi trước và giữ ghi công.
+- Bấm thông báo mở đúng cuộc chat (Discord và nhiều app Electron). Nay Obar chỉ mở đúng chỗ khi thông báo có liên kết hoặc app tự vẽ thông báo; còn lại chỉ đưa cửa sổ lên. Phần gọi app để trả lời tin (`platform/reply.rs`) dùng lại được.
+- Bảo vệ bảng tạm: mã hóa danh sách và ảnh trên ổ theo tài khoản Windows, và không nhớ chữ trông như mật khẩu hay khóa API (có công tắc). Danh sách cũ phải đọc được sau khi nâng cấp.
+- Soát lỗi Smooth vừa sửa, xem Obar có dính không rồi mới sửa. Ưu tiên:
+  - Windows ghi ổ đĩa liên tục khi có thông báo.
+  - Mất cài đặt, việc cần làm, bảng tạm khi app khác đang giữ file, hoặc khi một mục bị hỏng.
+  - Thanh tác vụ Windows nháy ở màn hình thứ hai.
+  - Sau đó tới các mục còn lại trong phần "Fixed" của Smooth 0.7.0 và 0.7.1.
+
 ## 0.1.0 (29-12-2026), bản phát hành đầu tiên
 Kho: `datwork281/Obar`. Số phiên bản đặt lại từ đầu: 0.1.0 này chính là 0.5.0 trong lịch sử git; 0.3.0 và 0.4.0 bên dưới là bản thử, chưa từng phát hành. Máy từng cài bản thử phải cài đè 0.1.0 bằng bộ cài thì mới nhận được các bản sau.
 
