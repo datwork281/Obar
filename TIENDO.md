@@ -10,6 +10,12 @@
   - Bấm thẳng vào vạch mỏng thì mở ngay, kể cả trong 5 giây đó.
   - Kéo ảnh hay file trên Island ra app khác vẫn như cũ.
 - Island tự thu nhanh hơn khi chuột rời đi: thu nhỏ vùng giữ (`near_top` trong `app.rs`, đang sâu 70 đến 150 px, dò mỗi 0,4 giây).
+- Hoàn tác khi xóa: bảng tạm, việc cần làm, thông báo. Hiện "Đã xóa 14 mục · Hoàn tác" khoảng 6 giây, không hỏi lại trước khi xóa.
+- Màn hình chào thêm một bước làm thử: đưa chuột xuống mép dưới để gọi thanh, và kéo Island lên để thu gọn.
+- Mỗi trang Cài đặt có nút "Về mặc định", kèm hoàn tác.
+- Menu Cài đặt chia 3 nhóm: Giao diện, Tính năng, Hệ thống. Đổi tên trang "Nội dung Island" thành "Island".
+- Start: cài đặt nhanh thu còn một hàng, bấm mũi tên mới bung đủ.
+- Mỗi thứ một tên: "Bảng tạm" (thay "Mục đã lưu"), "Ghim" (thay "Lưu" ở bảng tạm), "Tệp" (thay "tập tin", "file").
 
 ## 0.4.0 (29-12-2026), chưa phát hành
 
