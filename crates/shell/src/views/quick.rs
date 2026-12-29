@@ -215,16 +215,30 @@ fn connections(ui: &mut Ui, row: [Rect; 4]) {
 }
 
 /// The height of the quick settings inside Start.
-pub(super) fn in_start_height(ctx: Ctx) -> f32 {
+pub(super) fn in_start_height(st: &State, ctx: Ctx) -> f32 {
+    if !st.cfg.search.quick_open {
+        return 62.0;
+    }
     62.0 + 10.0 + 38.0 + if ctx.h < LOW { 0.0 } else { 10.0 + 66.0 }
 }
 /// On a screen lower than this the apps need the room more than the switches, which are a click on the clock away.
 const LOW: f32 = 800.0;
-/// The quick settings as three rows under the apps of Start: connections, sliders, switches.
+/// The quick settings under the apps of Start: the connections, and once opened the sliders and switches too.
 pub(super) fn in_start(ui: &mut Ui, mut a: Rect) {
     let st = ui.st;
-    let row = a.cut_top(62.0).columns(4, 8.0);
+    let open = st.cfg.search.quick_open;
+    let mut top = a.cut_top(62.0);
+    let more = top.cut_right(34.0);
+    top.cut_right(6.0);
+    let label = if open { tr("Show less") } else { tr("Show more") };
+    let s = ui.icon_button(more.center(34.0, 34.0), if open { g::DOWN } else { g::UP }, label, Act::Set(Rc::new(|c| c.search.quick_open ^= true)));
+    s.role = Role::Toggle(open);
+    s.tip = Some(label.into());
+    let row = top.columns(4, 8.0);
     connections(ui, [row[0], row[1], row[2], row[3]]);
+    if !open {
+        return;
+    }
     a.cut_top(10.0);
     let mut line = a.cut_top(38.0);
     if let Some(s) = brightness(st, ui.ctx) {

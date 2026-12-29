@@ -57,7 +57,7 @@ pub fn draw(ui: &mut Ui) {
     let n = plural(st.clips.len() as u64, "item", "items");
     let w = ui.p.measure(&n, 11.5, 400) + 4.0;
     ui.right(&n, foot.cut_right(w), 11.5, 400, c.faint);
-    for (key, what) in [("Enter", tr("Paste")), ("Ctrl + Enter", tr("Only copy")), ("Ctrl + P", tr("Keep")), ("Del", tr("Delete")), ("Esc", tr("Close"))] {
+    for (key, what) in [("Enter", tr("Paste")), ("Ctrl + Enter", tr("Only copy")), ("Ctrl + P", tr("Pin")), ("Del", tr("Delete")), ("Esc", tr("Close"))] {
         let k = foot.cut_left(ui.p.measure(key, 11.0, 600) + 12.0);
         ui.p.fill(k, 6.0, c.track);
         ui.center(key, k, 11.0, 600, c.dim);
@@ -158,7 +158,7 @@ pub fn body(ui: &mut Ui) {
     let mut chosen = None;
     for (n, id) in st.clips.iter().enumerate() {
         if pins > 0 && (n == 0 || n == pins) {
-            ui.text(if n == 0 { tr("Kept") } else { tr("Recent") }, a.cut_top(HEAD).inset(6.0, 0.0), 12.0, 600, c.faint);
+            ui.text(if n == 0 { tr("Pinned") } else { tr("Recent") }, a.cut_top(HEAD).inset(6.0, 0.0), 12.0, 600, c.faint);
         }
         let r = a.cut_top(ROW);
         if let Some(i) = st.stash.get(*id) {
@@ -179,7 +179,7 @@ const ACTIONS: f32 = 3.0 * 32.0 + 6.0;
 /// What can be done with the chosen row without going to the other side for it.
 fn actions(ui: &mut Ui, i: &StashItem, q: Rect) {
     let mut r = q.inset(10.0, 0.0);
-    let pin = if i.pinned { (g::UNPIN, tr("Unpin")) } else { (g::PIN, tr("Keep")) };
+    let pin = if i.pinned { (g::UNPIN, tr("Unpin")) } else { (g::PIN, tr("Pin")) };
     // From the right, in the order they have next to the big button.
     for (glyph, label, act) in [(g::DELETE, tr("Delete"), Act::StashDelete(i.id)), (pin.0, pin.1, Act::StashPin(i.id)), (g::COPY, tr("Only copy"), Act::StashCopy(i.id))] {
         ui.icon_button(r.cut_right(32.0).center(30.0, 30.0), glyph, label, act).tip = Some(label.into());
@@ -334,7 +334,7 @@ fn closer(ui: &mut Ui, i: &StashItem, a: Rect) {
         StashKind::Text(_) => more.extend(i.link().map(|l| (g::GLOBE, tr("Open link"), Act::Url(l.into())))),
         StashKind::Code { .. } => {}
     }
-    more.push(if i.pinned { (g::UNPIN, tr("Unpin"), Act::StashPin(i.id)) } else { (g::PIN, tr("Keep"), Act::StashPin(i.id)) });
+    more.push(if i.pinned { (g::UNPIN, tr("Unpin"), Act::StashPin(i.id)) } else { (g::PIN, tr("Pin"), Act::StashPin(i.id)) });
     more.push((g::DELETE, tr("Delete"), Act::StashDelete(i.id)));
     for (glyph, label, act) in more.into_iter().rev() {
         ui.icon_button(row.cut_right(36.0).center(34.0, 34.0), glyph, label, act).tip = Some(label.into());
@@ -474,7 +474,7 @@ pub fn shot(ui: &mut Ui) {
     s.take = Some(i.id);
     // Light over it would only dull the picture.
     s.glow = None;
-    let keep = if i.pinned { (g::UNPIN, tr("Unpin")) } else { (g::PIN, tr("Keep")) };
+    let keep = if i.pinned { (g::UNPIN, tr("Unpin")) } else { (g::PIN, tr("Pin")) };
     for (glyph, label, act) in [
         (g::DELETE, tr("Delete"), Act::StashDelete(i.id)),
         (keep.0, keep.1, Act::StashPin(i.id)),

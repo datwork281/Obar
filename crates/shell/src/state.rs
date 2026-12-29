@@ -131,7 +131,25 @@ pub enum Page {
 }
 impl Page {
     /// Those in the list on the left.
-    pub const ALL: [Page; 12] = [Page::General, Page::Look, Page::Bar, Page::Island, Page::Music, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 12] = [Page::Look, Page::Bar, Page::Island, Page::Music, Page::Home, Page::Search, Page::Alerts, Page::Feeds, Page::Keys, Page::General, Page::Privacy, Page::About];
+    /// What can be put back to how it came. There is nothing of that kind on the last page.
+    pub fn part(self) -> Option<smooth_core::config::Part> {
+        use smooth_core::config::Part;
+        Some(match self {
+            Page::General => Part::General,
+            Page::Look => Part::Look,
+            Page::Bar => Part::Bar,
+            Page::Island => Part::Island,
+            Page::Music => Part::Music,
+            Page::Home => Part::Home,
+            Page::Search => Part::Search,
+            Page::Alerts => Part::Alerts,
+            Page::Keys => Part::Keys,
+            Page::Feeds => Part::Feeds,
+            Page::Privacy => Part::Privacy,
+            Page::About => return None,
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -272,6 +290,9 @@ pub enum Act {
     StashPin(u64),
     StashDelete(u64),
     StashClear,
+    /// Bring back what was just deleted, or the settings of a page.
+    Undo,
+    ResetPage(smooth_core::config::Part),
     StashCategory(u64, Option<String>),
     ClipCategoryFilter(Option<String>),
     ClipCategoryAddStart,
@@ -504,8 +525,27 @@ pub enum Pill {
     Code,
     Timer,
     Media,
+    /// How far an app has come with what it is doing.
+    Job,
     Next,
     Idle,
+}
+
+/// Taken away a moment ago. For as long as this is here, nothing of it is gone for good.
+#[derive(Default)]
+pub struct Undo {
+    pub todos: smooth_core::undo::Bin<Todo>,
+    pub stash: Vec<smooth_core::stash::StashItem>,
+    pub notes: Vec<os::notify::Note>,
+    pub drawn: Vec<(u32, Drawing)>,
+    /// The settings before a page of them was put back.
+    pub cfg: Option<Box<Config>>,
+}
+impl Undo {
+    /// How many things were deleted.
+    pub fn count(&self) -> usize {
+        self.todos.len() + self.stash.len() + self.notes.len()
+    }
 }
 
 /// One event on a day's agenda (from `.ics`, or a quick-added own event).
@@ -634,6 +674,11 @@ pub struct State {
     pub island_open: bool,
     /// A song that has just started is shown until then.
     pub song_until: Option<Instant>,
+    /// The pill comes out to show that a download or a copy is going on.
+    pub job_until: Option<Instant>,
+    pub undo: Option<Undo>,
+    /// What the welcome has seen the user do: call the bar, and push the pill away.
+    pub tried: (bool, bool),
     /// The song shown that way last.
     pub announced: String,
     /// The pointer is on the settings button.
@@ -852,6 +897,9 @@ impl State {
             month: false,
             island_open: false,
             song_until: None,
+            job_until: None,
+            undo: None,
+            tried: (false, false),
             announced: String::new(),
             settings_hover: false,
             settings_page: Page::General,
@@ -1062,6 +1110,14 @@ impl State {
     pub fn split(&self) -> bool {
         self.cfg.island.split && self.timer.is_some() && self.track.as_ref().is_some_and(|t| t.playing)
     }
+    /// The window with the progress worth showing by itself, how far it is, and whether it goes on.
+    pub fn job(&self) -> Option<(isize, f32, bool)> {
+        if !self.cfg.island.progress {
+            return None;
+        }
+        let known = self.progress.iter().filter(|(h, _)| self.owner.contains_key(h)).map(|(h, p)| (*h, *p));
+        smooth_core::jump::leading(known).map(|(h, p)| (h, p.part(), matches!(p, Progress::Run(_))))
+    }
     pub fn pill(&self) -> Pill {
         let now = Instant::now();
         let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now && !self.cfg.bar.order.contains(&Island::Notifications));
@@ -1083,7 +1139,11 @@ impl State {
             Pill::Media
         } else if self.timer.is_some() && !self.split() {
             Pill::Timer
-        } else if self.track.as_ref().is_some_and(|t| t.playing || t.app.to_lowercase().contains("spotify")) {
+        } else if self.track.as_ref().is_some_and(|t| t.playing) {
+            Pill::Media
+        } else if self.job().is_some() {
+            Pill::Job
+        } else if self.track.as_ref().is_some_and(|t| t.app.to_lowercase().contains("spotify")) {
             Pill::Media
         } else if self.cfg.island.event && self.pill_event().is_some() {
             Pill::Next

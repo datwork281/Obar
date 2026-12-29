@@ -302,7 +302,7 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             let mut v = vec![
                 i(g::PASTE, tr("Paste"), Act::Paste(*id)),
                 i(g::COPY, tr("Copy"), Act::StashCopy(*id)),
-                i(if x.pinned { g::UNPIN } else { g::PIN }, if x.pinned { tr("Unpin") } else { tr("Keep") }, Act::StashPin(*id)),
+                i(if x.pinned { g::UNPIN } else { g::PIN }, if x.pinned { tr("Unpin") } else { tr("Pin") }, Act::StashPin(*id)),
                 None,
             ];
             match &x.kind {

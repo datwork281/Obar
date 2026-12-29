@@ -1,3 +1,15 @@
+## 0.5.0
+- Pull the island up and it goes away. For five seconds the pointer does not call it back, so it no longer gets in the way when you touch it by mistake. Notifications and timers still come, and a click at the top edge opens it at once.
+- The island also leaves sooner once the pointer has gone.
+- The island shows how far a download or a copy is, for apps that tell Windows. It can be switched off in Settings, Island.
+- Units in the search box: `5 km to mi`, `70 kg to lb`. Enter copies the number. No network needed.
+- Deleted something by mistake? “Undo” is there for six seconds, for copied things, to-dos and notifications.
+- Every page of Settings can go back to how it came, and that can be undone too.
+- The pages of Settings are in three groups: Appearance, Features and System. Colours and typeface are now under “Colours and type”.
+- Quick settings in Start take one row. The arrow opens the rest.
+- The welcome screen lets you try the two moves worth knowing.
+- One name for each thing: the clipboard is called that everywhere, and things in it are pinned, not kept.
+
 ## 0.4.0
 - A light runs round the island while music plays, in the colour of the cover. It can be switched off in Settings, Island contents.
 - Five typefaces to choose from, each shown as it looks: Be Vietnam Pro, Inter, Nunito, Lexend and Montserrat. They come with Obar, so nothing has to be installed and no name typed. A typeface you had typed in before goes back to Be Vietnam Pro.

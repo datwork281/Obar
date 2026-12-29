@@ -1,3 +1,15 @@
+## 0.5.0
+- Kéo Island lên là nó thu lại. Trong 5 giây sau đó, rê chuột không làm nó bung ra, nên lỡ tay cũng không vướng. Thông báo và hẹn giờ vẫn hiện, và bấm vào mép trên thì mở ngay.
+- Chuột rời đi là Island thu lại nhanh hơn trước.
+- Island hiện tiến độ tải và chép tệp, với ứng dụng có báo tiến độ cho Windows. Tắt được trong Cài đặt, Island.
+- Đổi đơn vị ngay trong ô tìm: `5 km to mi`, `70 kg to lb`. Enter để chép số. Không cần mạng.
+- Lỡ tay xóa thì có "Hoàn tác" trong 6 giây, cho bảng tạm, việc cần làm và thông báo.
+- Mỗi trang Cài đặt có nút "Về mặc định", bấm nhầm thì hoàn tác được.
+- Cài đặt chia ba nhóm: Giao diện, Tính năng, Hệ thống. Màu và kiểu chữ nay nằm ở trang "Màu và chữ".
+- Cài đặt nhanh trong Start thu còn một hàng. Bấm mũi tên để mở phần còn lại.
+- Màn hình chào có bước làm thử hai thao tác nên biết.
+- Mỗi thứ một tên: "Bảng tạm", "Ghim" và "Tệp" ở mọi nơi.
+
 ## 0.4.0
 - Viền sáng chạy quanh Island khi có nhạc, theo màu ảnh bìa. Tắt được trong Cài đặt, Nội dung Island.
 - Năm kiểu chữ để chọn, xem trước ngay tại chỗ: Be Vietnam Pro, Inter, Nunito, Lexend, Montserrat. Phông nằm sẵn trong Obar, không cần cài, không cần gõ tên. Phông bạn từng tự gõ tên sẽ về Be Vietnam Pro.

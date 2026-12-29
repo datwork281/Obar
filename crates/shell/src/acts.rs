@@ -380,14 +380,10 @@ impl App {
                 }
                 self.forget_pictures(vec![]);
             }
-            Act::StashDelete(id) => {
-                let gone = self.st.stash.remove(id);
-                self.forget_pictures(gone);
-            }
-            Act::StashClear => {
-                let gone = self.st.stash.clear();
-                self.forget_pictures(gone);
-            }
+            Act::StashDelete(id) => self.delete_copied(Some(id)),
+            Act::StashClear => self.delete_copied(None),
+            Act::Undo => self.undo(),
+            Act::ResetPage(part) => self.reset_page(part),
             Act::StashCategory(id, cat) => {
                 self.st.stash.set_category(id, cat);
                 self.forget_pictures(vec![]);
@@ -419,13 +415,7 @@ impl App {
                 }
                 self.todos_changed();
             }
-            Act::TodoDelete(i) => {
-                if i < self.st.todos.len() {
-                    self.st.todos.remove(i);
-                }
-                self.st.selected_todo = None;
-                self.todos_changed();
-            }
+            Act::TodoDelete(i) => self.delete_todo(i),
             Act::Letters => {
                 self.st.letters = !self.st.letters;
                 self.st.jump = self.st.letters.then_some(0.0);
@@ -482,17 +472,14 @@ impl App {
                 if self.st.selected_note == Some(id) {
                     self.st.selected_note = None;
                 }
-                self.dismiss(id);
+                if self.panel().is_some_and(|p| *p != What::Reply) {
+                    self.delete_notes(|n| n == id);
+                } else {
+                    self.dismiss(id);
+                }
             }
             Act::NotesClear => {
-                self.to.notes(notify::Cmd::Clear);
-                while let Some(k) = self.st.drawn.keys().next().copied() {
-                    self.forget_drawn(k);
-                }
-                self.st.notes.clear();
-                self.st.selected_note = None;
-                self.st.toast = None;
-                self.dirty |= topic::NOTES;
+                self.delete_notes(|_| true);
             }
             Act::CopyCode => {
                 if let Some(c) = self.st.code.clone() {
@@ -829,7 +816,7 @@ impl App {
         }
         clipboard::write(self.link_host(), &clipboard::Clip::Text(t.into()))
     }
-    fn todos_changed(&mut self) {
+    pub fn todos_changed(&mut self) {
         self.unsaved.todos = true;
         self.after(Tick::Save, 500);
         self.dirty |= topic::LISTS;

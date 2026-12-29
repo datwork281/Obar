@@ -16,14 +16,17 @@ const NAV: f32 = 240.0;
 const ROW_PAD: f32 = 16.0;
 const ROW_RADIUS: f32 = 14.0;
 const TILE_GAP: f32 = 10.0;
+/// The first page of each group in the list on the left, and what the group is called.
+const GROUPS: [(Page, &str); 3] = [(Page::Look, "Appearance"), (Page::Music, "Features"), (Page::General, "System")];
+const GROUP_H: f32 = 24.0;
 
 /// The sign of a page, the colour it stands on, and its name.
 fn page(p: Page) -> (char, u32, &'static str) {
     match p {
         Page::General => (g::SETTINGS, 0x7c8596, tr("General")),
-        Page::Look => (g::BRUSH, 0xa06cf0, tr("Appearance")),
+        Page::Look => (g::BRUSH, 0xa06cf0, tr("Colours and type")),
         Page::Bar => (g::APPS, 0xf28a2e, tr("Place and bar")),
-        Page::Island => (g::FOCUS, 0x23262e, tr("Island contents")),
+        Page::Island => (g::FOCUS, 0x23262e, tr("Island")),
         Page::Music => (g::PLAY, 0x2fb765, tr("Music and lyrics")),
         Page::Home => (g::HOME, 0x3f8ff0, tr("Home panel")),
         Page::Search => (g::SEARCH, 0x5b6cf0, tr("Start and search")),
@@ -66,8 +69,12 @@ pub fn draw(ui: &mut Ui, p: Page) {
     nav.cut_top(4.0);
     ui.field(nav.cut_top(34.0), Field::Options, tr("Find a setting"), Some(g::SEARCH), 13.0);
     nav.cut_top(10.0);
-    let step = (nav.h / Page::ALL.len() as f32).min(42.0);
+    let step = ((nav.h - GROUP_H * GROUPS.len() as f32) / Page::ALL.len() as f32).min(42.0);
     for x in Page::ALL {
+        if let Some((_, name)) = GROUPS.iter().find(|g| g.0 == x) {
+            let r = nav.cut_top(GROUP_H);
+            ui.text(tr(name), rect(r.x + 10.0, r.bottom() - 19.0, r.w - 20.0, 16.0), 11.5, 600, c.faint);
+        }
         let r = nav.cut_top(step).inset(0.0, 1.5);
         let on = x == p && find.is_empty();
         let name = page(x).2;
@@ -84,6 +91,17 @@ pub fn draw(ui: &mut Ui, p: Page) {
     let mut a = a.inset(26.0, 16.0);
     let mut head = a.cut_top(42.0);
     ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), g::CLOSE, tr("Close"), Act::Close);
+    // The way back stands where the way there was.
+    let back = if ui.st.undo.as_ref().is_some_and(|u| u.cfg.is_some()) {
+        Some((g::UNDO, tr("Undo"), Kind::Normal, Act::Undo))
+    } else {
+        p.part().filter(|x| find.is_empty() && ui.st.cfg.changed(*x)).map(|x| (g::RESTART, tr("Back to default"), Kind::Quiet, Act::ResetPage(x)))
+    };
+    if let Some((glyph, label, kind, act)) = back {
+        head.cut_right(6.0);
+        let w = ui.p.measure(label, 13.0, 600) + 52.0;
+        ui.button(head.cut_right(w).center(w, 32.0), Some(glyph), label, kind, act);
+    }
     ui.text(if find.is_empty() { page(p).2 } else { tr("Found") }, head, 20.0, 600, c.text);
     a.cut_top(8.0);
     let h = measure(ui, a.w, &find, p).0;
@@ -538,6 +556,7 @@ fn rows(l: &mut List, p: Page) {
             l.slide(tr("Roundness"), "", my.corner, &smooth_core::i18n::percent((my.corner * 100.0).round() as i32), Slide::Corner);
             l.toggle(tr("Split in two"), tr("With music and a timer at once, the timer gets a drop of its own"), my.split, |c| c.island.split ^= true);
             l.toggle(tr("Light round the island"), tr("Runs along its edge while music plays, in the colour of the cover"), my.ring, |c| c.island.ring ^= true);
+            l.toggle(tr("Downloads and copies"), tr("How far they are, for apps that tell Windows"), my.progress, |c| c.island.progress ^= true);
             l.toggle(tr("Black island"), tr("Like on an iPhone, in light and dark"), cfg.look.island_black, |c| c.look.island_black ^= true);
             l.toggle(tr("Always there"), tr("Also when the bar hides; full-screen programs still cover it"), my.stay, |c| c.island.stay ^= true);
         }
@@ -563,7 +582,7 @@ fn rows(l: &mut List, p: Page) {
         Page::Home => {
             l.section(tr("What the pill opens"));
             l.toggle(tr("Timer and focus"), "", cfg.home.timer, |c| c.home.timer ^= true);
-            l.toggle(tr("Stash"), tr("Remembers what you copied"), cfg.home.stash, |c| c.home.stash ^= true);
+            l.toggle(tr("Clipboard"), tr("Remembers what you copied"), cfg.home.stash, |c| c.home.stash ^= true);
             l.toggle(tr("To do"), "", cfg.home.todo, |c| c.home.todo ^= true);
             l.toggle(tr("Notifications"), "", cfg.home.notifications, |c| c.home.notifications ^= true);
             l.toggle(tr("Calendar"), "", cfg.home.calendar, |c| c.home.calendar ^= true);
@@ -598,6 +617,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Show recent files"), "", cfg.search.recent, |c| c.search.recent ^= true);
             l.toggle(tr("Phone Link"), tr("Show phone companion beside Start"), cfg.search.phone_link, |c| c.search.phone_link ^= true);
             l.section(tr("Good to know"));
+            l.note(tr("“5 km to mi” or “70 kg to lb” turns one unit into another, without the internet."));
             l.note(tr("Type a sum to calculate it, “timer 10” to start a timer, “yt”, “gh”, “wiki” or “maps” and a few words to search there."));
         }
         Page::Alerts => {

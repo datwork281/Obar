@@ -100,9 +100,6 @@ impl TextBox {
             self.insert(s);
         }
     }
-    pub fn end_preedit(&mut self) {
-        self.preedit = None;
-    }
     fn replace(&mut self, a: usize, b: usize, with: &str) {
         let tail: String = self.text.chars().skip(b).collect();
         self.text = self.before(a) + with + &tail;
@@ -241,7 +238,7 @@ mod tests {
         assert_eq!(t.text, "hello ");
         assert_eq!(t.display_text(), "hello shi'jie");
         assert_eq!(t.display_caret(), 9);
-        t.end_preedit();
+        t.preedit = None;
         assert!(!t.composing());
         assert_eq!(t.display_text(), "hello ");
         t.set_preedit("", 0);

@@ -115,6 +115,17 @@ impl Progress {
     }
 }
 
+/// The one of several that is worth showing by itself: whatever will be done first.
+/// What nobody knows the end of, has failed or is full does not count, as some apps never take that back.
+pub fn leading<K: Copy + Ord>(all: impl Iterator<Item = (K, Progress)>) -> Option<(K, Progress)> {
+    let going = all.filter(|(_, p)| matches!(p, Progress::Run(v) | Progress::Paused(v) if *v < 1.0));
+    // One that runs is of more interest than one that waits. The key only settles a tie, so that nothing flickers.
+    going.max_by(|a, b| {
+        let rank = |p: &Progress| (matches!(p, Progress::Run(_)), p.part());
+        rank(&a.1).partial_cmp(&rank(&b.1)).unwrap_or(std::cmp::Ordering::Equal).then(b.0.cmp(&a.0))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -124,6 +135,16 @@ mod tests {
         // Known from the lists that investigators of such files keep.
         assert_eq!(file_name("Chrome"), "5d696d521de238c3.customDestinations-ms");
         assert_eq!(file_name("Microsoft.Windows.Explorer"), "f01b4d95cf55d32a.customDestinations-ms");
+    }
+    #[test]
+    fn what_is_done_first_leads() {
+        use Progress::*;
+        let lead = |v: &[Progress]| leading(v.iter().copied().enumerate()).map(|x| x.0);
+        assert_eq!(lead(&[Run(0.2), Run(0.6), Paused(0.9)]), Some(1));
+        assert_eq!(lead(&[Paused(0.3), Busy, None]), Some(0));
+        assert_eq!(lead(&[Run(0.5), Run(0.5)]), Some(0));
+        assert_eq!(lead(&[Run(1.0), Failed(0.4), Busy, None]), Option::None);
+        assert_eq!(lead(&[]), Option::None);
     }
     #[test]
     fn shortcuts_are_found_by_group() {

@@ -82,11 +82,6 @@ pub fn pinned(st: &State) -> Vec<String> {
     v
 }
 
-/// True if an app is pinned anywhere in Start — either loose in Pinned OR inside any Start folder.
-#[allow(dead_code)] // Folders and pins of Start are kept in the settings, but not shown.
-pub fn is_pinned(st: &State, id: &str) -> bool {
-    pinned(st).iter().any(|p| same_app(st, p, id)) || st.cfg.bar.start_folders.iter().any(|f| f.apps.iter().any(|a| same_app(st, a, id)))
-}
 fn listed(st: &State) -> &[smooth_platform::apps::App] {
     &st.apps
 }
@@ -301,7 +296,7 @@ fn body_total(st: &State) -> f32 {
 /// The room the quick settings take under the apps.
 fn quick_height(st: &State, ctx: Ctx) -> f32 {
     if st.cfg.search.quick_in_start {
-        12.0 + super::quick::in_start_height(ctx)
+        12.0 + super::quick::in_start_height(st, ctx)
     } else {
         0.0
     }
@@ -336,7 +331,7 @@ pub fn draw(ui: &mut Ui) {
     let foot = a.cut_bottom(FOOTER_H);
     a.cut_bottom(8.0);
     if st.cfg.search.quick_in_start {
-        super::quick::in_start(ui, a.cut_bottom(super::quick::in_start_height(ui.ctx)));
+        super::quick::in_start(ui, a.cut_bottom(super::quick::in_start_height(st, ui.ctx)));
         a.cut_bottom(12.0);
     }
     ui.out.body = Some((a, body_total(st)));

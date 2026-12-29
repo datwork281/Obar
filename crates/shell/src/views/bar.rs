@@ -222,6 +222,10 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
             Pill::Shot => (tr("Screenshot").into(), Act::Open(What::Shot)),
             Pill::Code => (format!("{}: {}", tr("Copy"), st.code.as_ref()?.digits), Act::CopyCode),
             Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(st.song_panel())),
+            Pill::Job => {
+                let (h, part, _) = st.job()?;
+                (format!("{}: {}", job_name(st, h), percent(part)), Act::Window(h))
+            }
             Pill::Next => (st.pill_event().map_or_else(|| tr("Home").to_string(), |(e, _)| e.title.clone()), Act::Toggle(What::Home)),
             _ => (tr("Home").to_string(), Act::Toggle(What::Home)),
         }),
@@ -1086,6 +1090,19 @@ fn files(f: &mut Flow, st: &State) {
     f.gap(14.0);
 }
 
+/// The app whose window reports how far it is.
+fn job_name(st: &State, h: isize) -> String {
+    st.owner.get(&h).map_or(String::new(), |id| st.app_name(id))
+}
+/// Beside a song there is only room for a ring.
+fn job_ring(f: &mut Flow, st: &State) {
+    let c = f.c;
+    if let Some((_, part, _)) = st.job() {
+        f.gap(10.0);
+        f.add(20.0, |ui, r| ui.p.ring(r.cx(), r.cy(), 8.0, 2.6, part, c.accent, c.track));
+    }
+}
+
 fn pill(f: &mut Flow, st: &State) {
     let c = f.c;
     match st.pill() {
@@ -1109,6 +1126,7 @@ fn pill(f: &mut Flow, st: &State) {
                 f.add(w.clamp(30.0, 420.0), |ui, r| karaoke(ui, r, line, passed, music_color(st)));
                 f.gap(14.0);
                 f.add(26.0, |ui, r| ui.out.wave = Some((r.center(26.0, 20.0), music_color(st))));
+                job_ring(f, st);
                 return f.gap(16.0);
             }
             let w = f.sh.measure(&t.title, 13.0, 600, None).0.max(f.sh.measure(&t.artist, 11.5, 400, None).0).ceil() + 2.0;
@@ -1128,6 +1146,27 @@ fn pill(f: &mut Flow, st: &State) {
             });
             f.gap(14.0);
             f.add(26.0, |ui, r| ui.out.wave = Some((r.center(26.0, 20.0), music_color(st))));
+            job_ring(f, st);
+            f.gap(16.0);
+        }
+        Pill::Job => {
+            let Some((h, part, runs)) = st.job() else { return };
+            let icon = st.owner.get(&h).cloned().unwrap_or_default();
+            f.gap(10.0);
+            f.add(30.0, |ui, r| {
+                ui.p.ring(r.cx(), r.cy(), 14.0, 2.6, part, if runs { c.accent } else { c.warn }, c.track);
+                ui.picture(&IconRef::App(icon), r.center(17.0, 17.0));
+            });
+            f.gap(10.0);
+            let name = job_name(st, h);
+            let w = f.sh.measure(&name, 13.0, 600, None).0.min(180.0).ceil() + 1.0;
+            f.add(w, |ui, r| ui.text(&name, r, 13.0, 600, c.text));
+            f.gap(9.0);
+            if runs {
+                f.sized(&percent(part), "100%", 13.0, 600, c.accent);
+            } else {
+                f.text(tr("Paused"), 12.5, 400, c.dim);
+            }
             f.gap(16.0);
         }
         Pill::Timer if timer_open(st) => f.add(TIMER_W, timer_card),

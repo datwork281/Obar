@@ -3,7 +3,7 @@ use crate::state::*;
 use crate::ui::g;
 use smooth_core::i18n::tr;
 use smooth_core::removal::Remove;
-use smooth_core::{calc, quickadd, search};
+use smooth_core::{calc, quickadd, search, units};
 
 /// Pages of Windows settings people look for, with words they might type.
 const PAGES: &[(&str, &str, char)] = &[
@@ -216,6 +216,10 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     if let Some(x) = calc::eval(q, smooth_platform::util::decimal_comma()) {
         let s = calc::show(x);
         v.push(hit(&s, q, IconRef::Glyph(g::CALC), tr("Result"), Act::Copy(s.replace(' ', "")), 1000));
+    }
+    if let Some((x, unit)) = units::convert(q, smooth_platform::util::decimal_comma()) {
+        let s = calc::show(x);
+        v.push(hit(&format!("{s} {unit}"), q, IconRef::Glyph(g::CALC), tr("Result"), Act::Copy(s), 1000));
     }
     let words: Vec<&str> = q.split_whitespace().collect();
     if let Some(s) = quickadd::timer(q) {

@@ -1,21 +1,22 @@
 # Tiến độ
 
-## Dự định cho 0.5.0
-- Đổi đơn vị trong ô tìm: gõ `5 km to mi`, `70 kg to lb` ra số luôn, không cần mạng.
-- Live Activities: Island hiện tiến độ tải hay chép file của app nào báo tiến độ cho Windows. Số này Obar đã đọc để vẽ lên biểu tượng.
-- Kéo Island lên để thu gọn (mặc định có, không cần bật):
-  - Nhấn giữ, kéo lên khoảng 12 px thì thu. Không được tính là bấm mở bảng.
-  - Thu xong, rê chuột không bung lại trong 5 giây. Thông báo và hẹn giờ vẫn hiện.
-  - Hết 5 giây mà chuột còn ở mép trên thì chưa bung; phải đưa ra rồi vào lại.
-  - Bấm thẳng vào vạch mỏng thì mở ngay, kể cả trong 5 giây đó.
-  - Kéo ảnh hay file trên Island ra app khác vẫn như cũ.
-- Island tự thu nhanh hơn khi chuột rời đi: thu nhỏ vùng giữ (`near_top` trong `app.rs`, đang sâu 70 đến 150 px, dò mỗi 0,4 giây).
-- Hoàn tác khi xóa: bảng tạm, việc cần làm, thông báo. Hiện "Đã xóa 14 mục · Hoàn tác" khoảng 6 giây, không hỏi lại trước khi xóa.
-- Màn hình chào thêm một bước làm thử: đưa chuột xuống mép dưới để gọi thanh, và kéo Island lên để thu gọn.
-- Mỗi trang Cài đặt có nút "Về mặc định", kèm hoàn tác.
-- Menu Cài đặt chia 3 nhóm: Giao diện, Tính năng, Hệ thống. Đổi tên trang "Nội dung Island" thành "Island".
-- Start: cài đặt nhanh thu còn một hàng, bấm mũi tên mới bung đủ.
-- Mỗi thứ một tên: "Bảng tạm" (thay "Mục đã lưu"), "Ghim" (thay "Lưu" ở bảng tạm), "Tệp" (thay "tập tin", "file").
+## 0.5.0 (29-12-2026), chưa phát hành
+
+**Đã làm**
+- Đủ 10 mục đã định: đổi đơn vị, tiến độ tải trên Island, kéo Island lên để thu, thu nhanh hơn khi chuột rời, hoàn tác khi xóa, bước làm thử ở màn hình chào, "Về mặc định" từng trang, menu Cài đặt 3 nhóm, Start một hàng cài đặt nhanh, thống nhất tên gọi.
+- Trang "Giao diện" đổi thành "Màu và chữ", vì "Giao diện" nay là tên nhóm.
+- Dọn code: bỏ 5 hàm, 6 khóa cấu hình và 25 dòng chữ không ai dùng. Island chỉ vẽ lại khi tiến độ thật sự đổi.
+
+**Đã kiểm**
+- 379 test qua, 16 bị bỏ qua. Clippy và fmt sạch.
+- Bản `--try` trên một desktop ẩn, dữ liệu riêng, chuột giả: gọi Island, thu khi chuột rời, kéo lên, khóa 5 giây, phải rời ra rồi vào lại, bấm lệch vài px vẫn mở bảng; xóa và hoàn tác một việc; về mặc định và hoàn tác ở trang Island.
+- Vẽ các màn hình mới ra file và xem bằng mắt.
+
+**Chưa kiểm**
+- Tiến độ tải với một lượt tải thật; mới vẽ bằng số mẫu.
+- Hoàn tác với bảng tạm và thông báo thật của Windows; mới có test và hình.
+- Kéo Island ở chế độ thật bằng chuột thật, và trên nhiều màn hình.
+- Chế độ thật ở bản này (thay thanh tác vụ, `taskkill /F`), chạy bộ cài, nâng cấp từ bản cũ.
 
 ## 0.4.0 (29-12-2026), chưa phát hành
 

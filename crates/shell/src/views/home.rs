@@ -224,7 +224,7 @@ pub fn draw(ui: &mut Ui) {
             .map(|t| {
                 let (name, n) = match t {
                     Tab::Calendar => (tr("Calendar"), 0),
-                    Tab::Stash => (tr("Stash"), 0),
+                    Tab::Stash => (tr("Clipboard"), 0),
                     Tab::Todo => (tr("To do"), st.todos.iter().filter(|t| !t.done).count()),
                     Tab::Notes => (tr("Notifications"), st.unread()),
                 };

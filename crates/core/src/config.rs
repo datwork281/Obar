@@ -84,18 +84,7 @@ choice!(Units { Celsius, Fahrenheit });
 choice!(Size { Normal, Small, Large, Larger });
 choice!(StartIconSize { Normal, Compact, Large });
 choice!(StartLayout { Sidebar, TopTabs });
-choice!(MagnifyLevel { Normal, Subtle, Strong });
 choice!(Engine { Google, Bing });
-
-impl MagnifyLevel {
-    pub fn factor(self) -> f32 {
-        match self {
-            MagnifyLevel::Subtle => 1.18,
-            MagnifyLevel::Normal => 1.38,
-            MagnifyLevel::Strong => 1.58,
-        }
-    }
-}
 
 impl Size {
     pub fn factor(self) -> f32 {
@@ -326,7 +315,6 @@ pub struct Bar {
     /// App icon size in device-independent pixels.
     pub icon_size: f32,
     pub magnify: bool,
-    pub magnify_level: MagnifyLevel,
     /// Continuous magnification strength (0.0 = subtle, 1.0 = strong macOS-style wave).
     pub magnify_strength: f32,
     /// Pointing at the preview of a window shows the window itself, and at the desktop button the desktop.
@@ -393,7 +381,6 @@ pub struct Home {
     pub todo: bool,
     pub notifications: bool,
     pub calendar: bool,
-    pub calendar_tab: bool,
     pub timeline: bool,
     pub event_alerts: bool,
     pub focus_minutes: i64,
@@ -416,22 +403,16 @@ pub struct SearchCfg {
     /// Files opened from the search come first the next time.
     pub often: bool,
     pub recent: bool,
-    /// Every app below the pins in Start; without it the search still finds them.
-    pub all_apps: bool,
     /// Columns in Start pinned & all-apps grids (6–10).
     pub start_cols: u8,
     /// Columns in the popup of a folder in Start (3–6).
     pub folder_popup_cols: u8,
     pub start_icon_size: StartIconSize,
     pub start_layout: StartLayout,
-    /// Show category/folder tabs in Start.
-    pub start_tabs: bool,
-    /// Show the Most Used apps section on Tab 1 of Start.
-    pub most_used: bool,
     /// The quick settings are under the apps of Start too.
     pub quick_in_start: bool,
-    /// Show quick-action shortcut pills below the Start search box.
-    pub quick_actions: bool,
+    /// All of them, not only the first row.
+    pub quick_open: bool,
     /// What stands in the list of Start by itself although it belongs to something: an app, or `suite:` and a name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub apart: Vec<String>,
@@ -480,6 +461,25 @@ pub struct Feeds {
     pub browser_lyrics: bool,
     /// Read the text in copied pictures, to find them by it.
     pub read_pictures: bool,
+}
+
+/// Settings that go back to how they came together: one page of the settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    General,
+    Look,
+    Bar,
+    Island,
+    Music,
+    Home,
+    Search,
+    Alerts,
+    Keys,
+    Feeds,
+    Privacy,
+}
+impl Part {
+    pub const ALL: [Part; 11] = [Part::General, Part::Look, Part::Bar, Part::Island, Part::Music, Part::Home, Part::Search, Part::Alerts, Part::Keys, Part::Feeds, Part::Privacy];
 }
 
 /// What this program goes online for.
@@ -577,13 +577,29 @@ pub struct Mine {
     pub split: bool,
     /// Light runs round it while music plays.
     pub ring: bool,
+    /// How far downloads and copies are, for apps that tell.
+    pub progress: bool,
 }
 impl Mine {
     pub const WORDS_MAX: usize = 40;
 }
 impl Default for Mine {
     fn default() -> Self {
-        Self { greeting: true, clock: false, date: false, weather: false, battery: false, event: true, words: String::new(), size: PillSize::Normal, corner: 1.0, stay: false, split: true, ring: true }
+        Self {
+            greeting: true,
+            clock: false,
+            date: false,
+            weather: false,
+            battery: false,
+            event: true,
+            words: String::new(),
+            size: PillSize::Normal,
+            corner: 1.0,
+            stay: false,
+            split: true,
+            ring: true,
+            progress: true,
+        }
     }
 }
 impl Default for Bar {
@@ -605,7 +621,6 @@ impl Default for Bar {
             reserve_space: true,
             icon_size: 26.0,
             magnify: true,
-            magnify_level: MagnifyLevel::Normal,
             magnify_strength: 0.45,
             peek: true,
             labels: true,
@@ -640,7 +655,7 @@ impl Bar {
 
 impl Default for Home {
     fn default() -> Self {
-        Self { media: true, timer: true, stash: true, todo: true, notifications: true, calendar: true, calendar_tab: true, timeline: false, event_alerts: true, focus_minutes: 25 }
+        Self { media: true, timer: true, stash: true, todo: true, notifications: true, calendar: true, timeline: false, event_alerts: true, focus_minutes: 25 }
     }
 }
 impl Default for WeatherCfg {
@@ -656,15 +671,12 @@ impl Default for SearchCfg {
             everywhere: true,
             often: true,
             recent: true,
-            all_apps: true,
             start_cols: 8,
             folder_popup_cols: 4,
             start_icon_size: StartIconSize::Normal,
             start_layout: StartLayout::Sidebar,
-            start_tabs: true,
-            most_used: true,
             quick_in_start: true,
-            quick_actions: true,
+            quick_open: false,
             apart: vec![],
             phone_link: true,
         }
@@ -750,6 +762,69 @@ impl Config {
         };
         c.repair();
         c
+    }
+    /// Put one page back to how it came. What the user has put in stays: names, words, pins, folders, towns, calendars, lists of apps.
+    pub fn reset(&mut self, part: Part) {
+        let new = Config::default();
+        match part {
+            Part::General => {
+                let (g, n) = (&mut self.general, new.general);
+                (g.size, g.clock, g.week_starts_monday) = (n.size, n.clock, n.week_starts_monday);
+                self.games.step_aside = new.games.step_aside;
+            }
+            Part::Look => {
+                let was = std::mem::replace(&mut self.look, new.look);
+                self.look.saved = was.saved;
+                // These are on the pages of the island and of music.
+                (self.look.island_black, self.look.album_colour, self.look.marquee) = (was.island_black, was.album_colour, was.marquee);
+            }
+            Part::Bar => {
+                let was = std::mem::replace(&mut self.bar, new.bar);
+                let b = &mut self.bar;
+                (b.pins, b.hidden_apps, b.icons, b.kept) = (was.pins, was.hidden_apps, was.icons, was.kept);
+                (b.start_pins, b.start_folders, b.tray_pins) = (was.start_pins, was.start_folders, was.tray_pins);
+                (b.lyrics_at, b.lyrics_stay) = (was.lyrics_at, was.lyrics_stay);
+            }
+            Part::Island => {
+                let words = std::mem::take(&mut self.island.words);
+                self.island = Mine { words, ..new.island };
+                self.look.island_black = new.look.island_black;
+            }
+            Part::Music => {
+                (self.bar.lyrics_at, self.bar.lyrics_stay) = (new.bar.lyrics_at, new.bar.lyrics_stay);
+                self.feeds.browser_lyrics = new.feeds.browser_lyrics;
+                self.home.media = new.home.media;
+                (self.look.album_colour, self.look.marquee) = (new.look.album_colour, new.look.marquee);
+            }
+            Part::Home => self.home = Home { media: self.home.media, ..new.home },
+            Part::Search => {
+                // Whether the quick settings stand open in Start is no setting anyone looks for here.
+                let (apart, quick_open) = (std::mem::take(&mut self.search.apart), self.search.quick_open);
+                self.search = SearchCfg { apart, quick_open, ..new.search };
+            }
+            Part::Alerts => {
+                let was = std::mem::take(&mut self.alerts);
+                (self.alerts.muted, self.alerts.hinted) = (was.muted, was.hinted);
+            }
+            Part::Keys => {
+                let (g, n) = (&mut self.general, new.general);
+                (g.win_key, g.alt_tab, g.media_keys, g.clips_key) = (n.win_key, n.alt_tab, n.media_keys, n.clips_key);
+            }
+            Part::Feeds => self.weather.units = new.weather.units,
+            Part::Privacy => {
+                (self.feeds.clipboard, self.feeds.read_pictures) = (new.feeds.clipboard, new.feeds.read_pictures);
+                let (g, n) = (&mut self.general, new.general);
+                (g.private, g.online, g.updates) = (n.private, n.online, n.updates);
+            }
+        }
+        // The island with the lyrics comes and goes with where they are.
+        self.repair();
+    }
+    /// Is there anything on this page to put back?
+    pub fn changed(&self, part: Part) -> bool {
+        let mut new = self.clone();
+        new.reset(part);
+        new != *self
     }
     /// Has the user left this connection on?
     pub fn may(&self, what: Net) -> bool {
@@ -853,6 +928,54 @@ impl Bar {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_page_goes_back_and_keeps_what_was_put_in() {
+        let new = Config::default();
+        assert!(Part::ALL.iter().all(|p| !new.changed(*p)));
+        let mut c = Config::default();
+        c.general.name = "Ada".into();
+        c.general.size = Size::Large;
+        c.general.win_key = false;
+        c.general.online = false;
+        c.look.tint = 0.9;
+        c.look.saved = vec![Scheme { tint: 0.4, ..Default::default() }];
+        c.look.island_black = true;
+        c.look.marquee = false;
+        c.bar.pins = Some(vec!["a".into()]);
+        c.bar.hide = Hide::Never;
+        c.bar.order.retain(|i| *i != Island::ShowDesktop);
+        c.bar.lyrics_at = LyricsAt::Bar;
+        c.island.words = "Một chút".into();
+        c.island.ring = false;
+        c.home.todo = false;
+        c.search.start_cols = 6;
+        c.alerts.seconds = 20;
+        c.alerts.muted = vec!["b".into()];
+        c.weather.units = Units::Fahrenheit;
+        c.feeds.calendars = vec!["https://a/b.ics".into()];
+        c.repair();
+        // Each page only touches its own.
+        for p in Part::ALL {
+            let mut one = c.clone();
+            assert!(one.changed(p), "{p:?}");
+            one.reset(p);
+            assert!(!one.changed(p), "{p:?}");
+            for other in Part::ALL.into_iter().filter(|o| *o != p) {
+                assert!(one.changed(other), "{p:?} also put back {other:?}");
+            }
+        }
+        for p in Part::ALL {
+            c.reset(p);
+        }
+        let mut want = Config::default();
+        want.general.name = "Ada".into();
+        want.look.saved = vec![Scheme { tint: 0.4, ..Default::default() }];
+        want.bar.pins = Some(vec!["a".into()]);
+        want.island.words = "Một chút".into();
+        want.alerts.muted = vec!["b".into()];
+        want.feeds.calendars = vec!["https://a/b.ics".into()];
+        assert_eq!(c, want);
+    }
     #[test]
     fn every_connection_can_be_switched_off() {
         const ALL: [Net; 5] = [Net::Lyrics, Net::Updates, Net::Weather, Net::Calendars, Net::Github];

@@ -18,6 +18,7 @@ mod surface;
 mod take;
 mod ui;
 mod uia;
+mod undo;
 mod update;
 mod views;
 mod win;

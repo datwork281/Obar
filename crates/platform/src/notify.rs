@@ -46,7 +46,6 @@ pub enum Event {
 pub enum Cmd {
     Look,
     Remove(u32),
-    Clear,
 }
 
 /// The list that Windows itself keeps.
@@ -142,14 +141,10 @@ fn ask(n: &UserNotification) -> Result<Note> {
     })
 }
 
-/// Removing or clearing a notification through the listener does not always take: Windows keeps handing
+/// Removing a notification through the listener does not always take: Windows keeps handing
 /// the same ones back, so they would reappear. We remember the ids the user got rid of and leave them out
-/// until Windows drops them for good. `present` are the ids it lists now; `cleared` means the user just
-/// cleared everything.
-fn still_gone(gone: &mut HashSet<u32>, present: &[u32], cleared: bool) {
-    if cleared {
-        gone.extend(present.iter().copied());
-    }
+/// until Windows drops them for good. `present` are the ids it lists now.
+fn still_gone(gone: &mut HashSet<u32>, present: &[u32]) {
     // Once Windows forgets one, so do we, so a later notification may reuse its id.
     gone.retain(|id| present.contains(id));
 }
@@ -171,7 +166,7 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
         // The ones the user removed or cleared, kept out until Windows stops listing them.
         let mut gone: HashSet<u32> = HashSet::new();
         // Still to be done, if the look right after it fails.
-        let (mut cleared, mut forced) = (false, false);
+        let mut forced = false;
         let mut looks = Looks::default();
         let mut marks = HashMap::new();
         loop {
@@ -182,11 +177,6 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
                     let _ = l.RemoveNotification(id);
                     gone.insert(id);
                     forced = true;
-                    looks.again();
-                }
-                Ok(Cmd::Clear) => {
-                    let _ = l.ClearNotifications();
-                    (cleared, forced) = (true, true);
                     looks.again();
                 }
                 Ok(Cmd::Look) => looks.again(),
@@ -210,8 +200,7 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
                 continue;
             };
             let ids: Vec<u32> = (&list).into_iter().filter_map(|n| n.Id().ok()).collect();
-            still_gone(&mut gone, &ids, cleared);
-            cleared = false;
+            still_gone(&mut gone, &ids);
             if !forced && seen.is_some() && ids.len() == looked.len() && ids.iter().all(|i| looked.contains(i)) {
                 continue;
             }
@@ -256,21 +245,19 @@ mod tests {
 
     #[test]
     fn cleared_notifications_stay_gone_until_windows_drops_them() {
-        let mut gone = HashSet::new();
-        // The user clears while 1, 2 and 3 are listed: all are remembered.
-        still_gone(&mut gone, &[1, 2, 3], true);
-        assert_eq!(gone, HashSet::from([1, 2, 3]));
+        // The user removed all of 1, 2 and 3.
+        let mut gone = HashSet::from([1, 2, 3]);
         // Windows keeps handing the same ones back: still left out, so the reopened panel is empty.
-        still_gone(&mut gone, &[3, 2, 1], false);
+        still_gone(&mut gone, &[3, 2, 1]);
         assert_eq!(gone, HashSet::from([1, 2, 3]));
         // Windows finally drops 2: forgotten, the other two stay out.
-        still_gone(&mut gone, &[1, 3], false);
+        still_gone(&mut gone, &[1, 3]);
         assert_eq!(gone, HashSet::from([1, 3]));
         // A genuinely new notification is not held back.
-        still_gone(&mut gone, &[1, 3, 4], false);
+        still_gone(&mut gone, &[1, 3, 4]);
         assert!(!gone.contains(&4));
         // Once they all leave, nothing is remembered and an id may be reused.
-        still_gone(&mut gone, &[], false);
+        still_gone(&mut gone, &[]);
         assert!(gone.is_empty());
     }
 
@@ -278,9 +265,9 @@ mod tests {
     fn one_removed_notification_does_not_come_back() {
         // The user dismissed 7 while 7 and 8 were listed.
         let mut gone = HashSet::from([7]);
-        still_gone(&mut gone, &[7, 8], false);
+        still_gone(&mut gone, &[7, 8]);
         assert!(gone.contains(&7), "held back while Windows still lists it");
-        still_gone(&mut gone, &[8], false);
+        still_gone(&mut gone, &[8]);
         assert!(gone.is_empty(), "forgotten once Windows drops it");
     }
 }

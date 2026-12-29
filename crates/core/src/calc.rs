@@ -18,6 +18,13 @@ pub fn eval(src: &str, comma: bool) -> Option<f64> {
     (p.i == p.c.len() && v.is_finite()).then_some(v)
 }
 
+/// A number, written down or worked out: `1,500`, `10 000`, `1/2`.
+pub fn number(src: &str, comma: bool) -> Option<f64> {
+    let s = if comma { src.to_string() } else { ungroup(src) }.replace(',', ".");
+    let whole: String = s.split_whitespace().collect();
+    whole.parse().ok().filter(|v: &f64| v.is_finite() && spaced(&s)).or_else(|| eval(src, comma))
+}
+
 /// `5,000` → `5000`. What is not grouped in thousands stays as it is: `1,5`, `0,500`.
 fn ungroup(s: &str) -> String {
     let number = |c: char| c.is_ascii_digit() || matches!(c, ',' | '.');

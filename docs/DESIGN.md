@@ -210,6 +210,25 @@ reaches it), whether the pointer called it back, whether something of it is open
 - To notice windows that come close, Smooth listens to the end of every move, and to changes of place only from the thread of the window in
   front: listened to globally, they are reported for everything that moves, the pointer included. A look every two seconds catches the rest.
 
+### Pushing the pill away
+
+A pill that comes and goes by itself can be pulled up (`core/tuck.rs`). Then the pointer does not call it for five seconds, and after that only once
+it has been away from the edge: a pointer that simply stayed there never meant to call. News still comes out, and a click is no accident, so it opens
+at once. The pull is told from a click by its way, and from dragging a picture or a file by where it began.
+
+How close the pointer has to stay is worked out from the pill itself (`reach`), so a small one lets go sooner than a wide one.
+
+### How far a download is
+
+Programs tell Windows, for their button on the taskbar, and we already hear it for the icons. The pill shows the one that will be done
+first, but only after a second and a half: what is over at once is not worth coming out for.
+
+## Undoing
+
+What is deleted goes from the list at once and is kept aside for six seconds (`core/undo.rs`, `shell/undo.rs`), with the place it had. Nothing asks
+first. Pictures leave the disk, and notifications leave Windows, only when the time is up or the program ends. The list of copied things is written after
+that too, so if the program is killed in between, they come back, which is the better of the two mistakes. Without an open panel nobody could press “Undo”, so there it is final at once.
+
 ## Moving windows
 
 A preview dragged out of the bar becomes a card of its own (`Overlay::haul`). It follows the pointer without a spring, on every

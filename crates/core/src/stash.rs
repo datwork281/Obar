@@ -260,10 +260,19 @@ impl Stash {
     pub fn get(&self, id: u64) -> Option<&StashItem> {
         self.items.iter().find(|i| i.id == id)
     }
-    pub fn remove(&mut self, id: u64) -> Vec<String> {
+    pub fn remove(&mut self, id: u64) -> Vec<StashItem> {
         let (gone, keep) = std::mem::take(&mut self.items).into_iter().partition(|i| i.id == id);
         self.items = keep;
-        images(&gone)
+        gone
+    }
+    /// What was removed comes back to its place among the others, unless it was copied again since.
+    pub fn put_back(&mut self, gone: Vec<StashItem>) {
+        for x in gone {
+            if !self.items.iter().any(|i| i.kind == x.kind) {
+                let at = self.items.iter().position(|i| i.at < x.at || i.at == x.at && i.id < x.id).unwrap_or(self.items.len());
+                self.items.insert(at, x);
+            }
+        }
     }
     /// Older versions wrote login codes down. True if there were any.
     pub fn forget_codes(&mut self) -> bool {
@@ -272,10 +281,10 @@ impl Stash {
         self.items.len() < n
     }
     /// Pinned things survive.
-    pub fn clear(&mut self) -> Vec<String> {
+    pub fn clear(&mut self) -> Vec<StashItem> {
         let (keep, gone) = std::mem::take(&mut self.items).into_iter().partition(|i| i.pinned);
         self.items = keep;
-        images(&gone)
+        gone
     }
     /// Add a user category (trimmed, case-insensitive deduplicated). Returns the canonical name.
     pub fn add_category(&mut self, name: &str) -> Option<String> {
@@ -298,27 +307,6 @@ impl Stash {
                 item.category = None;
             }
         }
-    }
-    /// Rename an existing category across both the category list and all items.
-    pub fn rename_category(&mut self, old: &str, new: &str) -> bool {
-        let new = new.trim();
-        if new.is_empty() || old.eq_ignore_ascii_case(new) {
-            return false;
-        }
-        let Some(pos) = self.categories.iter().position(|c| c.eq_ignore_ascii_case(old)) else {
-            return false;
-        };
-        if self.categories.iter().any(|c| c.eq_ignore_ascii_case(new)) {
-            return false;
-        }
-        let renamed = new.to_string();
-        self.categories[pos] = renamed.clone();
-        for item in &mut self.items {
-            if item.category.as_deref().is_some_and(|c| c.eq_ignore_ascii_case(old)) {
-                item.category = Some(renamed.clone());
-            }
-        }
-        true
     }
     /// Assign or clear a category on a clipboard item.
     pub fn set_category(&mut self, id: u64, category: Option<String>) {
@@ -369,7 +357,8 @@ impl Stash {
     }
 }
 
-fn images(v: &[StashItem]) -> Vec<String> {
+/// The files of the pictures among them.
+pub fn images(v: &[StashItem]) -> Vec<String> {
     v.iter()
         .filter_map(|i| match &i.kind {
             StashKind::Image(f) => Some(f.clone()),
@@ -420,6 +409,25 @@ mod tests {
         s.items[0].pinned = true;
         s.clear();
         assert_eq!(s.items.len(), 1);
+    }
+    #[test]
+    fn what_was_removed_comes_back_to_its_place() {
+        let mut s = Stash::default();
+        for i in 1..=4 {
+            s.push(text(&format!("{i}")), i, None);
+        }
+        let was = s.items.clone();
+        let mut gone = s.remove(was[1].id);
+        gone.extend(s.clear());
+        assert!(s.items.is_empty());
+        s.put_back(gone.clone());
+        assert_eq!(s.items, was);
+        // Copied again in the meantime, and something new.
+        s.clear();
+        s.push(text("2"), 8, None);
+        s.push(text("new"), 9, None);
+        s.put_back(gone);
+        assert_eq!(s.items.iter().map(|i| i.at).collect::<Vec<_>>(), [9, 8, 4, 3, 1]);
     }
     #[test]
     fn texts_do_not_push_pictures_out() {
@@ -569,10 +577,8 @@ mod tests {
         assert_eq!(s.find("تست", Sort::All), [id_cmd]);
         assert_eq!(s.find("کد", Sort::All), [id_cmd]);
 
-        // Rename & remove category keep items consistent.
-        assert!(s.rename_category("Work", "Office"));
-        assert_eq!(s.get(id_docs).unwrap().category.as_deref(), Some("Office"));
-        s.remove_category("Office");
+        // Removing a category takes it off the items.
+        s.remove_category("Work");
         assert_eq!(s.get(id_docs).unwrap().category, None);
         assert_eq!(s.categories, ["کد"]);
     }

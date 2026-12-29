@@ -20,6 +20,7 @@ use smooth_core::release::{Memory, News, Version};
 use smooth_core::stash::StashKind;
 use smooth_core::store::{self, KeptTimer};
 use smooth_core::tray_menu::{self, Foreground, MenuFocus};
+use smooth_core::tuck::Tuck;
 use smooth_core::{rect, Rect};
 use smooth_motion::{Motion, Speed, Style};
 use smooth_platform as os;
@@ -60,6 +61,10 @@ pub enum Tick {
     Collapse,
     /// The pointer has rested at the top edge.
     RevealPill,
+    /// A download has gone on for long enough to be shown.
+    Job,
+    /// What was deleted is gone for good.
+    Undo,
     /// Tell how Telegram can give its words instead of pictures.
     Words,
     /// Nothing has come of what was started.
@@ -247,6 +252,13 @@ pub struct App {
     pub revealed: Option<isize>,
     /// The same for a pill at the top.
     pub revealed_pill: Option<isize>,
+    /// The screen where the pill was pushed away.
+    pub tuck: Option<(isize, Tuck)>,
+    /// The song during which its words do not hold the pill out: it was pushed away.
+    hushed: Option<String>,
+    /// The window whose progress the pill came out for, and what is shown of it.
+    job: Option<isize>,
+    job_shown: Option<(isize, f32, bool)>,
     pub game: bool,
     visible: bool,
     /// The player whose sound moves the bars.
@@ -395,6 +407,10 @@ impl App {
             beneath: HashMap::new(),
             revealed: None,
             revealed_pill: None,
+            tuck: None,
+            hushed: None,
+            job: None,
+            job_shown: None,
             game: false,
             visible: true,
             listening: None,
@@ -699,7 +715,15 @@ impl App {
         }
         // When does what the pill shows run out?
         let now = Instant::now();
-        let ends = [self.st.volume_until, self.st.brightness_until, self.st.toast.as_ref().map(|t| t.until), self.st.code.as_ref().map(|c| c.until), self.st.shot.map(|s| s.until), self.st.song_until];
+        let ends = [
+            self.st.volume_until,
+            self.st.brightness_until,
+            self.st.toast.as_ref().map(|t| t.until),
+            self.st.code.as_ref().map(|c| c.until),
+            self.st.shot.map(|s| s.until),
+            self.st.song_until,
+            self.st.job_until,
+        ];
         if let Some(t) = ends.into_iter().flatten().filter(|t| *t > now).min() {
             self.cancel(Tick::Pill);
             self.at(Tick::Pill, t);
@@ -845,7 +869,16 @@ impl App {
                     self.close(false);
                 }
             }
-            Tick::RevealPill => self.call_pill(),
+            Tick::RevealPill if self.tuck.is_none() => self.call_pill(),
+            Tick::RevealPill => {}
+            Tick::Undo => self.forget_undo(),
+            Tick::Job => {
+                self.job = self.st.job().map(|j| j.0);
+                if self.job.is_some() {
+                    self.st.job_until = Some(Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64));
+                    self.dirty |= topic::PILL;
+                }
+            }
             Tick::Words => {
                 self.set(|c| c.alerts.hinted = true);
                 self.say(tr("Real text from Telegram"), tr("Click to see the one switch it takes"));
@@ -856,6 +889,10 @@ impl App {
             Tick::Reveal => {
                 if let Some(s) = self.screens.iter().find(|s| !s.side.bar() && !self.covered.contains(&s.m.id) && self.at_edge(s)) {
                     self.revealed = Some(s.m.id);
+                    self.st.tried.0 = true;
+                    if matches!(self.panel(), Some(What::Welcome(_))) {
+                        self.dirty |= topic::VIEW;
+                    }
                     self.look_around();
                 }
             }
@@ -1333,6 +1370,7 @@ impl App {
                     }
                 }
                 self.dirty |= topic::APPS;
+                self.job_changed();
             }
             Msg::Desktops(d) => {
                 st.desktops = d;
@@ -1849,6 +1887,7 @@ impl App {
             }
         }
         (st.wins, st.owner, st.tasks) = (list, owner, tasks);
+        self.job_changed();
         self.activated();
         // The last window of the app that is being looked at is gone, so there is nothing to look at.
         if matches!(self.panel(), Some(What::Windows(id)) if !self.st.owner.values().any(|o| o == id)) {
@@ -1887,7 +1926,7 @@ impl App {
                     }
                     let _ = self.to.under.send(under::Ask { screen: s.m.id, place: there, windows });
                     // Tabs come and go without anyone telling, so look again as long as it makes a difference.
-                    watch |= self.news(false, false) || self.st.cfg.bar.hide != Hide::Always;
+                    watch |= self.news(false, false, false) || self.st.cfg.bar.hide != Hide::Always;
                 }
             }
             // What is in front on that screen decides, not only what has the keyboard.
@@ -1933,9 +1972,18 @@ impl App {
         if let Some(m) = self.revealed_pill {
             let near = !covered.contains(&m) && self.screens.iter().any(|s| s.m.id == m && self.near_top(s));
             if near {
-                self.after(Tick::Look, 400);
+                self.after(Tick::Look, 200);
             } else {
                 self.revealed_pill = None;
+            }
+        }
+        if let Some((m, t)) = self.tuck {
+            let now = Instant::now();
+            let there = self.screens.iter().any(|s| s.m.id == m && self.at_top(s));
+            if t.holds(now, there) {
+                self.at(Tick::Look, t.until().max(now + Duration::from_millis(200)));
+            } else {
+                self.tuck = None;
             }
         }
         self.covered = covered;
@@ -1973,20 +2021,21 @@ impl App {
             // A screenshot preview can float above the pill while the other islands stay hidden.
             let shot = panel.is_some() && self.panel() == Some(&What::Shot);
             // Nor does the pill, while it is pointed at.
-            let pointed = (s.side == Side::Pill || apart && s.side.shows(Island::Pill)) && matches!(self.hover, Some((w, Slot::Bar(i), _)) if i.of_pill() && w == s.input);
+            let tucked = self.tuck.is_some_and(|t| t.0 == id);
+            let pointed = !tucked && (s.side == Side::Pill || apart && s.side.shows(Island::Pill)) && matches!(self.hover, Some((w, Slot::Bar(i), _)) if i.of_pill() && w == s.input);
             let side = Side::of(Scene {
                 away,
                 revealed: self.revealed == Some(id),
                 used: panel == Some(false) && !shot && !of_pill || panel.is_none() && menu && !menu_of_pill || settings,
                 middle: panel == Some(true) || cargo || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
-                news: pointed || shot || self.news(full, crowded),
+                news: pointed || shot || self.news(full, crowded, tucked),
                 apart,
                 shy: crowded,
                 pill: of_pill || menu_of_pill || self.revealed_pill == Some(id),
             });
             // Where the island would be in the way of something it leaves a line, to be found again.
             let known = self.beneath.get(&id).is_some_and(|u| u.0);
-            let line = apart && crowded && known && !full && !self.game && !side.shows(Island::Pill) && (!away || self.news(false, false));
+            let line = apart && crowded && known && !full && !self.game && !side.shows(Island::Pill) && (!away || self.news(false, false, tucked));
             self.screens[n].line(&self.st, self.motion, crowded, line, side);
             let s = &self.screens[n];
             if s.side != side {
@@ -1995,7 +2044,7 @@ impl App {
                 self.dirty |= topic::CLOCK;
             }
             if pointed {
-                self.after(Tick::Look, 400);
+                self.after(Tick::Look, 200);
             }
         }
     }
@@ -2005,6 +2054,46 @@ impl App {
             self.revealed_pill = Some(s.m.id);
             self.look_around();
         }
+    }
+    /// Whether the pill of screen `n` can be pushed away: only where it comes and goes by itself.
+    pub fn can_tuck(&self, n: usize) -> bool {
+        let id = self.screens[n].m.id;
+        self.st.cfg.bar.pill_top()
+            && (self.st.cfg.bar.hide == Hide::Always || self.reached.contains(&id) || self.crowded(id))
+            && self.shown.menu.is_none()
+            && self.shown.panel.as_ref().is_none_or(|p| in_the_middle(&p.what))
+    }
+    /// The pill was pulled up. What it was showing has been seen, and for a moment the pointer does not call it.
+    pub fn tuck_pill(&mut self, n: usize) {
+        self.tuck = Some((self.screens[n].m.id, Tuck::new(Instant::now())));
+        self.revealed_pill = None;
+        self.hushed = self.st.track.as_ref().map(song);
+        for t in [Tick::RevealPill, Tick::Expand, Tick::Collapse] {
+            self.cancel(t);
+        }
+        let st = &mut self.st;
+        st.island_open = false;
+        (st.toast, st.code) = (None, None);
+        (st.song_until, st.job_until, st.volume_until, st.brightness_until) = (None, None, None, None);
+        st.tried.1 = true;
+        self.dirty |= topic::VIEW | topic::PILL | topic::NOTES;
+        self.look_around();
+    }
+    /// A download may have begun, gone on or ended.
+    fn job_changed(&mut self) {
+        let job = self.st.job();
+        if job == self.job_shown {
+            return;
+        }
+        self.job_shown = job;
+        if job.is_none() {
+            self.job = None;
+            self.cancel(Tick::Job);
+        } else if self.job.is_none() {
+            // What is done in a moment is not worth coming out for.
+            self.after(Tick::Job, 1500);
+        }
+        self.dirty |= topic::PILL;
     }
     pub fn crowded(&self, monitor: isize) -> bool {
         self.crowded.contains(&monitor)
@@ -2020,7 +2109,8 @@ impl App {
     }
     /// Has the pill something to say that is worth coming out for? Over a video only the volume is.
     /// A crowded top is only covered for what is brief or was asked for, not for as long as music plays.
-    fn news(&self, full: bool, crowded: bool) -> bool {
+    /// Pushed away, it stays there for everything but what is new.
+    fn news(&self, full: bool, crowded: bool, tucked: bool) -> bool {
         let (st, now) = (&self.st, Instant::now());
         let secs = Duration::from_secs(st.cfg.alerts.seconds as u64);
         // A code is offered for longer than anyone wants the pill in the way.
@@ -2029,12 +2119,13 @@ impl App {
         st.volume_until.is_some_and(|t| t > now)
             || st.layout_until.is_some_and(|t| t > now)
             || !full
-                && (st.cfg.island.stay && !crowded
+                && (st.cfg.island.stay && !crowded && !tucked
                     || st.hauling
                     || st.pile_until.is_some_and(|t| t > now)
                     || shot
                     || st.song_news()
-                    || st.cfg.bar.lyrics_stay && st.sung().is_some() && st.pill() == Pill::Media && !crowded
+                    || st.job_until.is_some_and(|t| t > now)
+                    || st.cfg.bar.lyrics_stay && !tucked && (self.hushed.is_none() || self.hushed != st.track.as_ref().map(song)) && st.sung().is_some() && st.pill() == Pill::Media && !crowded
                     || st.toast.as_ref().is_some_and(|t| t.until > now)
                     || code)
     }
@@ -2068,9 +2159,11 @@ impl App {
     }
     /// Close enough for the pill to stay, open or not.
     fn near_top(&self, s: &Overlay) -> bool {
+        let r = s.island(Island::Pill).unwrap_or_default();
+        let call = if self.crowded.contains(&s.m.id) { crate::overlay::LINE_CALL } else { crate::overlay::TOP_CALL };
+        let bottom = crate::layout::MARGIN + r.h.max(crate::views::bar::pill_rest(&self.st));
         // What hangs beside the pill has to be reached as well.
-        let wide = if self.st.split() || !self.st.pile.is_empty() { 420.0 } else { 230.0 };
-        let deep = if self.crowded.contains(&s.m.id) { 70.0 } else { 150.0 };
+        let (deep, wide) = smooth_core::tuck::reach(r.w, bottom, call, self.st.split() || !self.st.pile.is_empty());
         self.off_top(s).is_some_and(|(y, x)| y < deep && x < wide)
     }
     pub fn at_edge(&self, s: &Overlay) -> bool {
@@ -2419,6 +2512,10 @@ impl App {
             notify::Event::All(v, new) => {
                 self.st.notes_denied = false;
                 self.st.notes = v;
+                // Windows still has those that can be brought back.
+                if let Some(u) = &self.st.undo {
+                    self.st.notes.retain(|n| !u.notes.iter().any(|x| x.id == n.id));
+                }
                 self.st.notes.extend(self.st.drawn.values().map(|d| d.note.clone()));
                 self.st.notes.sort_by_key(|n| std::cmp::Reverse(n.at));
                 // Pictures of people go when their messages do.
@@ -3068,6 +3165,7 @@ impl App {
     fn leave(&mut self) {
         self.peek(None);
         self.screen_time();
+        self.forget_undo();
         self.save();
         audio::stop_listening();
         wins::hide_banners(false);

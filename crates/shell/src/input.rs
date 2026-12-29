@@ -102,7 +102,7 @@ impl App {
     /// The pointer moved on screen `n`; if the bar is away, see whether it is being called.
     fn at_the_edge(&mut self, n: usize) {
         let s = &self.screens[n];
-        if !s.side.shows(Island::Pill) && !self.waiting(Tick::RevealPill) && !self.covered.contains(&s.m.id) && self.at_top(s) {
+        if self.tuck.is_none() && !s.side.shows(Island::Pill) && !self.waiting(Tick::RevealPill) && !self.covered.contains(&s.m.id) && self.at_top(s) {
             // A little longer than at the bottom: the pointer passes here on its way to a tab.
             // Much longer over tabs, unless there is a line to aim at.
             let wait = match (self.crowded(s.m.id), s.has_line()) {
@@ -152,6 +152,17 @@ impl App {
                     self.point(n, None);
                     self.take_out(id, scale);
                 }
+            }
+            Grab::Press { slot: Slot::Bar(Island::Pill), place, x: px, y: py, button: Button::Left, .. }
+                if smooth_core::tuck::pulled(x - px, py - y, (sy - self.screens[n].m.y) as f32) && self.can_tuck(n) =>
+            {
+                let place = *place;
+                self.grab = Grab::None;
+                win::capture(None);
+                self.squeeze(n, Slot::Bar(Island::Pill), false);
+                self.feel(n, Slot::Bar(Island::Pill), place, None);
+                self.point(n, None);
+                self.tuck_pill(n);
             }
             Grab::Press { slot, place, x: px, y: py, drag, button, .. } => {
                 let far = (x - px).hypot(y - py);
@@ -485,7 +496,9 @@ impl App {
         self.peek(None);
         self.show_focus(None);
         let hit = self.screens[n].hit(&self.st, x, y);
-        if hit.is_none() && self.screens[n].has_line() && self.at_top(&self.screens[n]) {
+        if hit.is_none() && (self.screens[n].has_line() || self.tuck.is_some()) && self.at_top(&self.screens[n]) {
+            // A click is no accident.
+            self.tuck = None;
             return self.call_pill();
         }
         if self.shown.menu.is_some() && !matches!(hit, Some((Slot::Menu, _))) {
@@ -1371,7 +1384,7 @@ impl App {
                 } else if let Some(f) = self.st.field {
                     self.submit(f);
                 } else if let Some(What::Welcome(n)) = self.panel() {
-                    let next = if *n < 2 { Act::Open(What::Welcome(n + 1)) } else { Act::Close };
+                    let next = if *n < crate::views::welcome::LAST { Act::Open(What::Welcome(n + 1)) } else { Act::Close };
                     self.act(next, self.keyboard());
                 }
                 return;

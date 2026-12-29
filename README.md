@@ -62,7 +62,7 @@ Obar thay thanh tác vụ của Windows 11 bằng một thanh kính nổi, kèm 
 - Tự ẩn và nổi trên cửa sổ, không làm cửa sổ đổi cỡ. Chạm mép màn hình để gọi thanh ra.
 - Cũng có thể chỉ ẩn khi bị cửa sổ che, hoặc luôn hiện.
 - Biểu tượng phóng to khi rê chuột. Kéo để đổi chỗ.
-- Kéo file thả lên một ứng dụng để mở file bằng ứng dụng đó.
+- Kéo tệp thả lên một ứng dụng để mở tệp bằng ứng dụng đó.
 - Rê chuột lên ứng dụng để xem trước cửa sổ và điều khiển nhạc.
 - Góc phải có ứng dụng chạy nền, ngày giờ, cài đặt nhanh và nút hiện màn hình nền.
 - Số chưa đọc và tiến độ tải hiện trên biểu tượng. Bấm phải để thấy việc hay dùng và tệp gần đây.
@@ -81,16 +81,19 @@ Island cho bạn biết việc đang diễn ra:
 - Mã đăng nhập trong tin nhắn: bấm một lần để chép.
 - Ảnh chụp màn hình: kéo thẳng vào ứng dụng khác.
 - Micro hoặc camera đang được dùng.
-- File bạn kéo lên để tạm, chờ kéo sang ứng dụng khác.
+- Tệp bạn kéo lên để tạm, chờ kéo sang ứng dụng khác.
+- Tiến độ tải và chép tệp, với ứng dụng có báo tiến độ cho Windows.
+
+Muốn cất Island đi thì nhấn giữ và kéo nó lên. Trong 5 giây sau đó, rê chuột không làm nó bung ra; bấm vào mép trên thì mở ngay.
 
 Khi che tab hay nút của cửa sổ, Island thu thành một vạch mỏng. Rê chuột vào vạch để bung ra. Bài mới hay thông báo vẫn hiện vài giây rồi tự ẩn.
 
-Bấm vào Island để mở bảng chính, hoặc nhà hát khi đang có nhạc. Bảng chính có trình phát nhạc, hẹn giờ, chế độ tập trung, việc cần làm và những mục đã lưu.
+Bấm vào Island để mở bảng chính, hoặc nhà hát khi đang có nhạc. Bảng chính có trình phát nhạc, hẹn giờ, chế độ tập trung, việc cần làm và bảng tạm.
 
 ### Nhạc và lời bài hát
 
 - Bấm vào bài hát trên Island để mở nhà hát: bìa lớn, nút điều khiển và âm lượng riêng của ứng dụng phát nhạc. Dùng được với mọi ứng dụng hiện trong ô điều khiển nhạc của Windows.
-- Khi có nhạc, viền sáng chạy quanh Island theo màu ảnh bìa. Tắt được trong **Cài đặt → Nội dung Island**.
+- Khi có nhạc, viền sáng chạy quanh Island theo màu ảnh bìa. Tắt được trong **Cài đặt → Island**.
 - Có lời cho Spotify và các ứng dụng nhạc cho biết độ dài bài. YouTube và trình duyệt thì bật thêm trong **Cài đặt → Nhạc và lời**. Bấm một câu để nhảy tới đó. Lời lệch nhịp thì chỉnh được cho từng bài.
 - Lời chạy theo nhạc kiểu karaoke, ngay trên Island hoặc trên thanh.
 - Lời lấy từ [LRCLIB](https://lrclib.net). Bài nào ở đó không có lời thì app cũng không có.
@@ -98,11 +101,11 @@ Bấm vào Island để mở bảng chính, hoặc nhà hát khi đang có nhạ
 ### Start và tìm kiếm
 
 - Ứng dụng xếp theo chữ cái, kèm mục mở gần đây. Mục gỡ cài đặt, trợ giúp nằm trong menu chuột phải của ứng dụng.
-- Cài đặt nhanh nằm ngay trong Start: Mạng, Wi-Fi, Bluetooth, Âm thanh, độ sáng và âm lượng có phần trăm.
-- Tìm ứng dụng, file, cài đặt và web. Dòng đầu cho biết Enter sẽ làm gì. Gõ `%appdata%` hay `tải xuống` để mở thư mục.
+- Cài đặt nhanh nằm ngay trong Start: Mạng, Wi-Fi, Bluetooth, Âm thanh, độ sáng và âm lượng có phần trăm. Bình thường chỉ hiện một hàng, bấm mũi tên để mở đủ.
+- Tìm ứng dụng, tệp, cài đặt và web. Dòng đầu cho biết Enter sẽ làm gì. Gõ `%appdata%` hay `tải xuống` để mở thư mục.
 - Tìm tệp trên mọi ổ đĩa. Tệp hay mở lên đầu, rồi tới tệp mới sửa. Gõ `downloads\báo cáo` để chỉ tìm trong thư mục đó. Danh sách tên tệp chỉ nằm trên máy bạn.
 - Có [Everything](https://www.voidtools.com) đang chạy thì Obar dùng luôn.
-- Gõ phép tính để ra kết quả.
+- Gõ phép tính để ra kết quả, hoặc `5 km to mi` để đổi đơn vị.
 - Lệnh nhanh: `timer 10` để hẹn giờ 10 phút; `yt`, `gh`, `wiki`, `maps` kèm từ khóa để tìm ở YouTube, GitHub, Wikipedia, Google Maps.
 
 ### Cài đặt nhanh và lịch
@@ -119,7 +122,7 @@ Bấm vào Island để mở bảng chính, hoặc nhà hát khi đang có nhạ
 
 ### Bảng tạm và chuyển cửa sổ
 
-- <kbd>Win</kbd>+<kbd>V</kbd> mở những gì bạn đã chép: chữ, ảnh, file. Có tìm kiếm, ghim và phân loại.
+- <kbd>Win</kbd>+<kbd>V</kbd> mở những gì bạn đã chép: chữ, ảnh, tệp. Có tìm kiếm, ghim và phân loại. Xóa nhầm thì bấm **Hoàn tác** trong 6 giây.
 - <kbd>Alt</kbd>+<kbd>Tab</kbd> hiện hình cửa sổ. Gõ chữ để lọc, bấm <kbd>Delete</kbd> để đóng cửa sổ.
 
 ## Phím tắt
@@ -146,16 +149,16 @@ Muốn trả phím nào về cho Windows, vào **Cài đặt → Phím tắt**.
 
 ## Tùy biến
 
-Mở Cài đặt bằng nút ở góc trái của thanh. Trang này có ô tìm kiếm.
+Mở Cài đặt bằng nút ở góc trái của thanh. Trang này có ô tìm kiếm, và mỗi trang có nút **Về mặc định**.
 
 | Mục | Chỉnh được gì |
 |---|---|
-| **Giao diện** | Bộ màu, sáng/tối, màu nhấn, độ trong suốt, kiểu chữ, hiệu ứng cửa sổ |
-| **Thanh và Island** | Vị trí, cách ẩn, cỡ biểu tượng, Thùng rác, bảng nổi |
-| **Island của bạn** | Giờ, ngày, thời tiết, pin, câu của bạn, cỡ, độ bo tròn, nền đen |
+| **Màu và chữ** | Bộ màu, sáng/tối, màu nhấn, độ trong suốt, kiểu chữ, hiệu ứng cửa sổ |
+| **Vị trí và thanh** | Vị trí, cách ẩn, cỡ biểu tượng, Thùng rác, bảng nổi |
+| **Island** | Giờ, ngày, thời tiết, pin, câu của bạn, cỡ, độ bo tròn, nền đen, tiến độ tải |
 | **Nhạc và lời** | Chỗ hiện lời, giữ Island khi đang hát, màu theo ảnh bìa |
-| **Bảng chính** | Hẹn giờ, mục đã lưu, việc cần làm, lịch, độ dài phiên tập trung |
-| **Start và tìm kiếm** | Số cột, cài đặt nhanh trong Start, tìm file, file gần đây |
+| **Bảng chính** | Hẹn giờ, bảng tạm, việc cần làm, lịch, độ dài phiên tập trung |
+| **Start và tìm kiếm** | Số cột, cài đặt nhanh trong Start, tìm tệp, tệp gần đây |
 | **Thông báo** | Không làm phiền, tự bật theo giờ, mã đăng nhập, ảnh chụp màn hình |
 | **Thời tiết và lịch** | Thành phố, địa chỉ lịch |
 

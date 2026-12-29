@@ -79,7 +79,7 @@ impl App {
         if let Some(old) = self.sketch.take().filter(|_| editing) {
             if self.st.stash.items.first().is_some_and(|i| i.id == old && !i.pinned && i.kind != c.kind) {
                 let gone = self.st.stash.remove(old);
-                self.forget_pictures(gone);
+                self.forget_pictures(smooth_core::stash::images(&gone));
             }
         }
         self.keep_as(c.kind, c.picture);
@@ -139,6 +139,9 @@ impl App {
                 }
             }
         }
+        self.copied_changed();
+    }
+    pub fn copied_changed(&mut self) {
         if self.st.shot.is_some_and(|s| self.st.stash.get(s.id).is_none()) {
             self.drop_shot();
         }
@@ -146,7 +149,9 @@ impl App {
             self.list_clips();
         }
         self.unsaved.stash = true;
-        self.after(Tick::Save, 500);
+        // While something can still come back its picture is there, so the list on the disk has to know of it.
+        let open = self.st.undo.as_ref().is_some_and(|u| !u.stash.is_empty());
+        self.after(Tick::Save, if open { 7000 } else { 500 });
         self.dirty |= topic::LISTS;
     }
     /// Large pictures come in one by one while somebody goes through the list.

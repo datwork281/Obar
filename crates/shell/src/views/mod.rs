@@ -157,6 +157,7 @@ pub fn key(st: &State, w: &What) -> Key {
                 Pill::Shot => format!("s{}", st.shot.map_or(0, |s| s.id)),
                 Pill::Toast => st.toast.as_ref().map_or(String::new(), |t| format!("t{}{}", t.note.id, t.note.title)),
                 Pill::Next => st.pill_event().map_or_else(|| "n".into(), |(e, kind)| format!("n{kind:?}{}", e.title)),
+                Pill::Job => format!("j{:?}", st.job().map(|j| j.0)),
                 p => format!("{p:?}"),
             },
             String::new(),
@@ -228,6 +229,37 @@ pub fn radius(st: &State, w: &What, h: f32) -> f32 {
 }
 
 pub fn draw(ui: &mut Ui, w: &What) {
+    page(ui, w);
+    if matches!(w, What::Home | What::Clips | What::Widget(smooth_core::config::Island::Notifications)) {
+        undo_bar(ui, matches!(w, What::Widget(_)));
+    }
+}
+/// What was deleted, and the way back. It lies between the list and what is under it.
+fn undo_bar(ui: &mut Ui, low: bool) {
+    use smooth_core::i18n::tr;
+    const H: f32 = 40.0;
+    let Some(n) = ui.st.undo.as_ref().map(|u| u.count()).filter(|n| *n > 0) else { return };
+    let (a, c) = (ui.p.area(), ui.c);
+    let y = match &mut ui.out.body {
+        // The list ends a little higher for as long.
+        Some((list, _)) => {
+            list.h -= H + 8.0;
+            list.bottom() + 8.0
+        }
+        None => a.bottom() - H - if low { 14.0 } else { 62.0 },
+    };
+    let (says, back) = (tr("{} deleted").replace("{}", &n.to_string()), tr("Undo"));
+    let (sw, bw) = (ui.p.measure(&says, 13.0, 400).ceil() + 4.0, ui.p.measure(back, 13.0, 600).ceil() + 24.0);
+    let w = 18.0 + sw + 10.0 + bw + 5.0;
+    let mut r = smooth_core::rect(a.cx() - w / 2.0, y, w, H);
+    ui.p.fill(r, H / 2.0, c.solid);
+    ui.p.fill(r, H / 2.0, c.raised);
+    r.cut_left(18.0);
+    ui.text(&says, r.cut_left(sw), 13.0, 400, c.text);
+    r.cut_left(10.0);
+    ui.button(r.cut_left(bw).center(bw, 30.0), None, back, crate::ui::Kind::Primary, Act::Undo);
+}
+fn page(ui: &mut Ui, w: &What) {
     match w {
         What::Island(i) => bar::draw(ui, *i),
         What::Home => home::draw(ui),

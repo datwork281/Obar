@@ -448,7 +448,38 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "tip" => What::Tip("Visual Studio Code".into()),
         "welcome0" => What::Welcome(0),
         "welcome1" => What::Welcome(1),
-        "welcome2" => What::Welcome(2),
+        "welcome2" => {
+            st.tried.0 = true;
+            What::Welcome(2)
+        }
+        "welcome3" => What::Welcome(3),
+        "undo-todo" | "undo-notes" => {
+            let mut u = crate::state::Undo::default();
+            if name == "undo-todo" {
+                st.tab = Tab::Todo;
+                u.todos.take(&mut st.todos, 0);
+            } else {
+                st.tab = Tab::Notes;
+                u.notes = vec![st.notes.remove(0)];
+            }
+            st.undo = Some(u);
+            What::Home
+        }
+        "undo-clips" => {
+            let mut u = crate::state::Undo { stash: st.stash.clear(), ..Default::default() };
+            u.stash.truncate(14);
+            st.clips = st.stash.items.iter().map(|i| i.id).collect();
+            st.undo = Some(u);
+            What::Clips
+        }
+        "undo-settings" => {
+            st.undo = Some(crate::state::Undo { cfg: Some(Default::default()), ..Default::default() });
+            What::Settings(Page::Look)
+        }
+        "start-open" => {
+            st.cfg.search.quick_open = true;
+            What::Start
+        }
         _ => match name.split_once('-') {
             Some(("settings", p)) => What::Settings(page(p)?),
             Some(("widget", i)) => {
@@ -459,13 +490,19 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 What::Widget(isl)
             }
             Some(("pill", mode)) => {
-                if mode != "music" {
+                if !mode.ends_with("music") {
                     st.track = None;
                 }
                 let soon = Instant::now() + Duration::from_secs(60);
                 match mode {
                     "toast" => st.toast = st.notes.first().map(|n| Toast { note: n.clone(), until: soon, to: To::Sender }),
                     "code" => {}
+                    "job" | "job-music" => {
+                        st.code = None;
+                        if let Some((h, _)) = st.owner.iter().next() {
+                            st.progress.insert(*h, smooth_core::jump::Progress::Run(0.42));
+                        }
+                    }
                     "volume" => st.volume_until = Some(soon),
                     "layout" => {
                         st.layout_until = Some(soon);
