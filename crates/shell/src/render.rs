@@ -516,6 +516,21 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                         }
                     }
                     "volume" => st.volume_until = Some(soon),
+                    "mic" | "mic-off" | "camera" | "usb" | "usb-busy" | "usb-safe" | "stuck" | "stuck-sure" => {
+                        let d = os::drives::Drive { letter: 'E', label: "KINGSTON".into(), free: 41_200_000_000, ejects: true };
+                        let who = st.owner.iter().next().map(|(h, a)| (*h, a.clone())).unwrap_or_default();
+                        st.mic = os::audio::Mic { there: true, off: mode == "mic-off" };
+                        st.in_use = os::privacy::InUse { microphone: vec![who.1.clone()], camera: vec![who.1.clone()] };
+                        let said = match mode {
+                            "mic" | "mic-off" => Said::Mic(Some(who.1)),
+                            "camera" => Said::Camera(who.1),
+                            "usb" => Said::Drive(d, DriveStage::Here),
+                            "usb-busy" => Said::Drive(d, DriveStage::Kept(os::drives::Gone::Busy)),
+                            "usb-safe" => Said::Drive(d, DriveStage::Safe),
+                            m => Said::Stuck { win: who.0, pid: 0, app: who.1, sure: m == "stuck-sure" },
+                        };
+                        st.word = Some(Word { said, until: soon });
+                    }
                     "layout" => {
                         st.layout_until = Some(soon);
                         st.keyboards[1].short = "Weekly class".into();

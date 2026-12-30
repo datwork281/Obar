@@ -10,6 +10,8 @@ Gộp cả việc đã định cho 0.1.1. Hàng "Đã ghim" trong Start: lúc đ
 - Sửa kèm: kéo ghim không ăn khi Island ở trên đỉnh; menu chuột phải của ứng dụng trong thư mục và ô gộp bấm không ăn; bỏ khỏi thư mục hoặc xóa thư mục làm mất ghim; ghim chết khi ứng dụng để số phiên bản trong đường dẫn (CapCut) được cập nhật; vị trí báo cho trình đọc màn hình bị cũ sau khi cuộn.
 - Cài đặt nhanh: ô "Mạng" chỉ khi cắm dây hoặc máy không có Wi-Fi; bấm thiết bị âm thanh Bluetooth để nối hoặc ngắt; đèn ngủ bật tắt tại chỗ, không được thì mở cài đặt Windows; âm lượng từng ứng dụng ở một chỗ.
 - Bảng cài đặt nhanh: lịch lên trên, cài đặt xuống dưới. Lịch co giãn theo số việc, các nút đứng yên.
+- Island báo thay cho hệ thống (`Pill::Word`, `app/system.rs`, `views/system.rs`, `core/watch.rs`): micrô và camera, ổ USB (`platform/drives.rs`), ứng dụng không phản hồi. Bấm biểu tượng micrô ở góc cũng tắt bật. Obar bị tắt ngang thì micrô vẫn giữ trạng thái tắt, lần mở sau có dấu báo.
+- Bỏ cửa sổ "bóng" (`Ghost`) của Windows khỏi thanh khi ứng dụng treo.
 - Bấm thông báo: gọi đúng chương trình gửi (`reply::click`), không được thì đưa cửa sổ lên như trước.
 - Bảng tạm: `stash.bin` và ảnh khóa bằng DPAPI (`platform/vault.rs`); bỏ qua chữ giống mật khẩu, khóa (`core/secrets.rs`), có công tắc. Danh sách cũ được chuyển sang khi mở. Quay về 0.1.0 thì bản cũ không đọc được danh sách đã khóa.
 - Địa danh: `core/places.rs`, dữ liệu 234 KB làm bằng `makeplaces.py`. Nơi đã lưu được đổi tên, tọa độ giữ nguyên.
@@ -18,8 +20,9 @@ Gộp cả việc đã định cho 0.1.1. Hàng "Đã ghim" trong Start: lúc đ
 - Dấu cũ của Smooth: bỏ `.github/announce.py` (không ai gọi). Đổi tên lớp cửa sổ vẽ. **Giữ** `SmoothShellHost`, `SmoothShellCall` và mutex `SmoothShell-…`: bản 0.1.0 khi cập nhật tìm đúng tên này, không thấy trong 20 giây là quay về bản cũ. Có test khóa lại.
 
 **Đã kiểm**
+- Micrô thật của máy này: tắt, bật, trả về như cũ (test `silences_and_gives_back`, chạy tay). Desktop ẩn: một chương trình treo thật được báo, sống lại thì Island rút, bấm một lần chỉ hỏi, hai lần mới đóng.
 - Desktop ẩn, Island ở trên đỉnh: bấm chữ cái, cuộn, bấm lại chữ đó, ghim 4 ứng dụng, kéo đổi chỗ, tạo thư mục, bỏ khỏi thư mục, xóa thư mục, bỏ ghim.
-- 409 test qua, 17 bị bỏ qua. Clippy và fmt sạch. Bộ cài tạo được.
+- 417 test qua, 19 bị bỏ qua. Clippy và fmt sạch. Bộ cài tạo được.
 - Desktop ẩn, dữ liệu riêng: `obar.exe` 0.1.0 đã phát hành trao tay cho 0.2.0, không quay lui; bảng tạm mẫu (chữ, ảnh, một mục hỏng) được khóa, tệp cũ mất; "Mỹ Tho, Tiền Giang" thành "Đồng Tháp", tọa độ giữ nguyên.
 - Desktop ẩn: gọi và cất Island, xóa và hoàn tác, về mặc định.
 - Hỏi thông báo liên tục 10 giây: Windows trên máy này không ghi ổ đĩa. Chốt chặn cho máy bị lỗi thì chưa thấy chạy thật.
@@ -28,6 +31,7 @@ Gộp cả việc đã định cho 0.1.1. Hàng "Đã ghim" trong Start: lúc đ
 
 **Chưa kiểm**
 - Kéo ghim bằng chuột thật; Start mọc ra từ Island khi Island ở cạnh dưới. Khi Island ở trên đỉnh, thư mục mở ra thay chỗ Start nên không kéo ứng dụng ra ngoài được, phải dùng menu "Bỏ khỏi thư mục".
+- Cắm và tháo ổ USB thật (máy lúc thử không cắm ổ nào), báo micrô và camera khi gọi thật, cắm tai nghe lúc micrô đang tắt.
 - Bật tắt đèn ngủ, nối Bluetooth, bấm thông báo Discord thật, kéo ảnh đã khóa sang ứng dụng khác.
 - Wi-Fi tên có dấu và khóa 64 ký tự, Ngủ trên máy Modern Standby (máy này dùng S3), nhiều màn hình.
 - Chạy bộ cài; tải bản mới từ GitHub ngay trong app; chế độ thật ở bản này, kể cả `taskkill /F`.

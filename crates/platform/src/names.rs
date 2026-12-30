@@ -184,7 +184,7 @@ fn rest(secs: u64, wanted: &dyn Fn() -> bool) -> bool {
 }
 
 /// Is the disk behind a cable? Asking takes no rights.
-fn unplugs(letter: char) -> bool {
+pub(crate) fn unplugs(letter: char) -> bool {
     unsafe {
         let Ok(h) = CreateFileW(&HSTRING::from(format!(r"\\.\{letter}:")), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None) else { return false };
         let ask = STORAGE_PROPERTY_QUERY { PropertyId: StorageDeviceProperty, QueryType: PropertyStandardQuery, ..Default::default() };

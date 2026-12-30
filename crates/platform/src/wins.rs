@@ -77,6 +77,9 @@ fn overlay_style(ex: WINDOW_EX_STYLE) -> bool {
 }
 
 /// Would the taskbar show it?
+/// What Windows shows in front of a window that does not answer. It belongs to the part of Windows that draws the
+/// screen, not to the program, whose own window is still in the list.
+const GHOST: &str = "Ghost";
 pub(crate) fn on_taskbar(h: HWND) -> bool {
     unsafe {
         if !IsWindowVisible(h).as_bool() {
@@ -94,7 +97,7 @@ pub(crate) fn on_taskbar(h: HWND) -> bool {
         if !GetPropW(h, w!("ITaskList_Deleted")).is_invalid() || cloaked(h) {
             return false;
         }
-        !matches!(class(h).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd")
+        !matches!(class(h).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" | GHOST)
     }
 }
 
@@ -470,6 +473,10 @@ pub fn close(h: isize) {
 }
 pub fn hung(h: isize) -> bool {
     unsafe { IsHungAppWindow(hwnd(h)).as_bool() }
+}
+/// Whether the window is there, does not answer, and still belongs to that program.
+pub fn hung_of(h: isize, process: u32) -> bool {
+    hung(h) && pid(hwnd(h)) == process
 }
 /// The process that draws the desktop.
 pub fn is_shell(pid: u32) -> bool {

@@ -264,6 +264,81 @@ impl Ears {
     }
 }
 
+/// All microphones at once.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct Mic {
+    pub there: bool,
+    /// No app hears anything from any of them.
+    pub off: bool,
+}
+type Mouth = (String, IAudioEndpointVolume);
+fn mouths(e: &IMMDeviceEnumerator) -> Vec<Mouth> {
+    unsafe {
+        let Ok(all) = e.EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE) else { return vec![] };
+        let each = (0..all.GetCount().unwrap_or(0)).filter_map(|i| all.Item(i).ok());
+        each.filter_map(|d| Some((take(d.GetId().ok()?), d.Activate(CLSCTX_ALL, None).ok()?))).collect()
+    }
+}
+fn silent(all: &[Mouth]) -> Vec<(String, bool)> {
+    all.iter().map(|(id, v)| (id.clone(), unsafe { v.GetMute() }.is_ok_and(|m| m.as_bool()))).collect()
+}
+fn silence(all: &[Mouth], which: &[String], off: bool) {
+    for (_, v) in all.iter().filter(|m| which.contains(&m.0)) {
+        let _ = unsafe { v.SetMute(off, std::ptr::null()) };
+    }
+}
+/// Reports the microphones now and on every change. Send `Some(true)` to switch all of them off, `Some(false)` for
+/// on again. Windows keeps that state, so it outlives us.
+pub fn microphones(post: Post<Mic>) -> Sender<Option<bool>> {
+    let (tx, rx) = channel();
+    let own = tx.clone();
+    crate::util::thread("microphones", move || unsafe {
+        let Ok(e) = enumerator() else { return };
+        let look = || {
+            let own = own.clone();
+            Listener(Box::new(move || {
+                let _ = own.send(None);
+            }))
+        };
+        let on_device: IMMNotificationClient = look().into();
+        let on_volume: IAudioEndpointVolumeCallback = look().into();
+        let _ = e.RegisterEndpointNotificationCallback(&on_device);
+        let mut hush = smooth_core::watch::Hush::default();
+        let mut held: Vec<Mouth> = vec![];
+        let mut last = None;
+        let mut next = None;
+        loop {
+            let now = mouths(&e);
+            if now.iter().map(|m| &m.0).ne(held.iter().map(|m| &m.0)) {
+                held.iter().for_each(|m| drop(m.1.UnregisterControlChangeNotify(&on_volume)));
+                now.iter().for_each(|m| drop(m.1.RegisterControlChangeNotify(&on_volume)));
+                held = now;
+            }
+            let new = hush.plugged(&silent(&held));
+            silence(&held, &new, true);
+            match next {
+                Some(true) => silence(&held, &hush.off(&silent(&held)), true),
+                Some(false) => {
+                    let main: Vec<String> = [eConsole, eCommunications].into_iter().filter_map(|r| e.GetDefaultAudioEndpoint(eCapture, r).ok()?.GetId().ok()).map(take).collect();
+                    silence(&held, &hush.on(&silent(&held), &main), false);
+                }
+                None => {}
+            }
+            let state = silent(&held);
+            let mic = Mic { there: !state.is_empty(), off: !state.is_empty() && state.iter().all(|m| m.1) };
+            if last != Some(mic) {
+                last = Some(mic);
+                post(mic);
+            }
+            next = match rx.recv() {
+                Ok(v) => v,
+                Err(_) => break,
+            };
+        }
+    });
+    tx
+}
+
 /// Runs until the sender is dropped.
 pub fn start(post: Post<Sound>) -> Sender<Cmd> {
     let (tx, rx) = channel();
@@ -585,6 +660,43 @@ fn fft(re: &mut [f32], im: &mut [f32]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Silences every microphone of this computer for a moment and puts each back as it was.
+    #[test]
+    #[ignore = "switches the real microphones"]
+    fn silences_and_gives_back() {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        }
+        if !Ears::new(|| {}).unwrap().recording().is_empty() {
+            return println!("somebody is listening: left alone");
+        }
+        let all = mouths(&enumerator().unwrap());
+        let was = silent(&all);
+        println!("{} microphones, silent: {:?}", was.len(), was.iter().map(|m| m.1).collect::<Vec<_>>());
+        let (said, heard) = channel();
+        let to = microphones(std::sync::Arc::new(move |m| {
+            let _ = said.send(m);
+        }));
+        let mut state = heard.recv_timeout(Duration::from_secs(5)).unwrap();
+        let mut steps = vec![state];
+        for off in [true, false] {
+            to.send(Some(off)).unwrap();
+            while let Ok(m) = heard.recv_timeout(Duration::from_millis(700)) {
+                state = m;
+            }
+            steps.push(state);
+        }
+        let after = silent(&all);
+        for (id, off) in &was {
+            silence(&all, std::slice::from_ref(id), *off);
+        }
+        println!("{steps:?}");
+        assert_eq!(silent(&all), was);
+        if was.iter().any(|m| !m.1) {
+            assert!(steps[1].off && !steps[2].off);
+            assert_eq!(after, was, "those silent before stay silent, the others speak again");
+        }
+    }
     #[test]
     fn a_tone_lights_up_its_band() {
         for (hz, band) in [(90.0, 0), (250.0, 1), (700.0, 2), (2000.0, 3), (6000.0, 4)] {

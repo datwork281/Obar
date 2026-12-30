@@ -176,7 +176,7 @@ impl App {
         }
         let st = &mut self.st;
         st.island_open = false;
-        (st.toast, st.code) = (None, None);
+        (st.toast, st.code, st.word) = (None, None, None);
         (st.song_until, st.job_until, st.volume_until, st.brightness_until) = (None, None, None, None);
         st.tried.1 = true;
         self.dirty |= topic::VIEW | topic::PILL | topic::NOTES;
@@ -197,7 +197,14 @@ impl App {
         let hushed = self.hushed.is_some() && self.hushed == st.track.as_ref().map(song);
         let says = Says {
             keys: on(st.volume_until) || on(st.layout_until),
-            brief: st.hauling || on(st.pile_until) || on(st.shot.map(|s| s.until)) || st.song_news() || on(st.job_until) || on(st.toast.as_ref().map(|t| t.until)) || code,
+            brief: st.hauling
+                || on(st.pile_until)
+                || on(st.shot.map(|s| s.until))
+                || st.song_news()
+                || on(st.job_until)
+                || on(st.word.as_ref().map(|w| w.until))
+                || on(st.toast.as_ref().map(|t| t.until))
+                || code,
             words: st.cfg.bar.lyrics_stay && !hushed && st.sung().is_some() && st.pill() == Pill::Media,
         };
         says.worth(st.cfg.island.stay, There { full, crowded, tucked })

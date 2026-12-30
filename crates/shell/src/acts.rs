@@ -506,6 +506,14 @@ impl App {
                 }
             }
 
+            Act::MicOff(off) => self.mic_off(off),
+            Act::OpenDrive(l) => {
+                self.word_done();
+                self.act(Act::Url(format!("{l}:\\")), at);
+            }
+            Act::Eject(l) => self.eject(l),
+            Act::EndStuck => self.end_stuck(),
+            Act::WordDone => self.word_done(),
             Act::Day(d) => {
                 self.st.day = d;
                 self.st.selected_event = None;

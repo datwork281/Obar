@@ -80,9 +80,14 @@ Island cho bạn biết việc đang diễn ra:
 - Ô trả lời tin nhắn: rê chuột vào thông báo, gõ rồi Enter. Có khi thông báo Windows của ứng dụng đó có ô trả lời. Trong danh sách thông báo cũng có nút trả lời.
 - Mã đăng nhập trong tin nhắn: bấm một lần để chép.
 - Ảnh chụp màn hình: kéo thẳng vào ứng dụng khác.
-- Micro hoặc camera đang được dùng.
 - Tệp bạn kéo lên để tạm, chờ kéo sang ứng dụng khác.
 - Tiến độ tải và chép tệp, với ứng dụng có báo tiến độ cho Windows.
+
+Island cũng báo thay cho hệ thống, kèm nút bấm ngay tại chỗ:
+
+- **Micrô và camera:** ứng dụng nào vừa dùng. Một cái bấm là tắt micrô với mọi ứng dụng, bấm lại để bật.
+- **Ổ USB:** mở, hoặc tháo an toàn. Tháo sau cũng được: bấm chuột phải vào thanh.
+- **Ứng dụng không phản hồi:** chờ, hoặc đóng hẳn. Đóng hẳn phải bấm hai lần vì phần chưa lưu sẽ mất.
 
 Muốn cất Island đi thì nhấn giữ và kéo nó lên. Trong 5 giây sau đó, rê chuột không làm nó bung ra; bấm vào mép trên thì mở ngay.
 
@@ -156,7 +161,7 @@ Mở Cài đặt bằng nút ở góc trái của thanh. Trang này có ô tìm 
 |---|---|
 | **Màu và chữ** | Bộ màu, sáng/tối, màu nhấn, độ trong suốt, kiểu chữ, hiệu ứng cửa sổ |
 | **Vị trí và thanh** | Vị trí, cách ẩn, cỡ biểu tượng, Thùng rác, bảng nổi |
-| **Island** | Giờ, ngày, thời tiết, pin, câu của bạn, cỡ, độ bo tròn, nền đen, tiến độ tải |
+| **Island** | Giờ, ngày, thời tiết, pin, câu của bạn, cỡ, độ bo tròn, nền đen, tiến độ tải, micrô, ổ USB, ứng dụng không phản hồi |
 | **Nhạc và lời** | Chỗ hiện lời, giữ Island khi đang hát, màu theo ảnh bìa |
 | **Bảng chính** | Hẹn giờ, bảng tạm, việc cần làm, lịch, độ dài phiên tập trung |
 | **Start và tìm kiếm** | Số cột, cài đặt nhanh trong Start, tìm tệp, tệp gần đây |
@@ -311,7 +316,7 @@ Obar là dự án độc lập, không liên quan đến Microsoft, Spotify, App
 
 **Obar** replaces the Windows 11 taskbar with a floating glass bar and a Dynamic Island at the top of the screen. It is written in Rust, is a single program file and needs no administrator rights. Quit it and the Windows taskbar is back at once.
 
-- **Island:** music with a stage of its own, karaoke lyrics, notifications, timers, login codes and screenshots.
+- **Island:** music with a stage of its own, karaoke lyrics, notifications, timers, login codes and screenshots. It also tells which app uses the microphone, and can silence it for all; opens and ejects USB drives; and ends programs that do not respond.
 - **Start:** apps by letter, recent items, search and quick settings in one place.
 - **Windows:** pop and glide animations with adjustable speed.
 - **Look:** eight colour sets, your own colours, transparency and an island you put together yourself.

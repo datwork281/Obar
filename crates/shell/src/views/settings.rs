@@ -559,6 +559,10 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Downloads and copies"), tr("How far they are, for apps that tell Windows"), my.progress, |c| c.island.progress ^= true);
             l.toggle(tr("Black island"), tr("Like on an iPhone, in light and dark"), cfg.look.island_black, |c| c.look.island_black ^= true);
             l.toggle(tr("Always there"), tr("Also when the bar hides; full-screen programs still cover it"), my.stay, |c| c.island.stay ^= true);
+            l.section(tr("The system"));
+            l.toggle(tr("Microphone and camera"), tr("Which app begins to use them, with a button that silences the microphone for all apps"), my.privacy, |c| c.island.privacy ^= true);
+            l.toggle(tr("USB drives"), tr("Open or eject them when they are plugged in"), my.drives, |c| c.island.drives ^= true);
+            l.toggle(tr("Programs that do not respond"), tr("Wait for them or end them"), my.stuck, |c| c.island.stuck ^= true);
         }
         Page::Music => {
             l.section(tr("Song lyrics"));

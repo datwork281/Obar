@@ -6,6 +6,7 @@ pub mod apps;
 pub mod audio;
 pub mod clipboard;
 pub mod desktops;
+pub mod drives;
 pub mod everything;
 pub mod files;
 pub mod flight;

@@ -41,6 +41,7 @@ pub mod tray_menu;
 pub mod tuck;
 pub mod undo;
 pub mod units;
+pub mod watch;
 
 pub use smooth_shapes::{color, geom, rect, Rect};
 

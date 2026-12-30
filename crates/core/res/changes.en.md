@@ -4,6 +4,7 @@
 - Places in Vietnam have their names from after the merger, with all accents, and are found without a network. The old names still find them.
 - Start opens faster and is calmer: all apps in one even grid, with the letters in a column on the right. Click a letter to go there.
 - Pin apps in Start: right-click an app, “Pin to Start”. Drag to change the order, or drop one app on another to make a folder.
+- The island speaks for the system. An app begins to use the microphone or camera: it says which one, and a click silences the microphone for every app. A USB drive is plugged in: open it, or eject it safely. A program stops responding: wait for it, or end it after a second click. Each can be switched off under Settings, Island.
 - Click Bluetooth headphones or speakers to connect or disconnect them. Night light switches in place.
 - Quick settings are tidier: “Network” is only there on a cable, and the volume of each app has one place. The calendar is now above them, so the switches are close to the bar and stay put.
 - “Tonight at 8:30” is 20:30. Timers understand `1h30`, `.5h` and `1:30:00`.

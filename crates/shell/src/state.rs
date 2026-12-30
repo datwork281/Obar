@@ -312,6 +312,14 @@ pub enum Act {
     NoteDismiss(u32),
     NotesClear,
     CopyCode,
+    /// Switch every microphone off, or on again.
+    MicOff(bool),
+    OpenDrive(char),
+    Eject(char),
+    /// End the program that does not answer; asks first.
+    EndStuck,
+    /// What the system says on the pill has been seen.
+    WordDone,
     Day(Date),
     Month,
     EventSelect(Option<(i64, String)>),
@@ -508,6 +516,35 @@ pub struct Code {
     pub until: Instant,
 }
 
+/// Something the system says on the pill, with a button to do something about it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Word {
+    pub said: Said,
+    pub until: Instant,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub enum Said {
+    /// The app that has begun to listen; nobody when the user has switched the microphone.
+    Mic(Option<String>),
+    Camera(String),
+    Drive(os::drives::Drive, DriveStage),
+    /// `sure`: the user wants to end it and is asked once more.
+    Stuck {
+        win: isize,
+        pid: u32,
+        app: String,
+        sure: bool,
+    },
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum DriveStage {
+    Here,
+    Going,
+    Safe,
+    /// It is still there, and why.
+    Kept(os::drives::Gone),
+}
+
 /// A screenshot the pill has on offer.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shot {
@@ -525,6 +562,8 @@ pub enum Pill {
     Toast,
     Shot,
     Code,
+    /// The system has something to say.
+    Word,
     Timer,
     Media,
     /// How far an app has come with what it is doing.
@@ -619,6 +658,10 @@ pub struct State {
     pub mode: Option<os::power::Mode>,
     pub plans: Vec<os::power::Plan>,
     pub in_use: os::privacy::InUse,
+    pub mic: os::audio::Mic,
+    /// Nothing before the first look.
+    pub drives: Option<Vec<os::drives::Drive>>,
+    pub word: Option<Word>,
     pub keyboards: Vec<os::layouts::Layout>,
     /// The one of the window in front.
     pub keyboard: isize,
@@ -859,6 +902,9 @@ impl State {
             mode: None,
             plans: vec![],
             in_use: Default::default(),
+            mic: Default::default(),
+            drives: None,
+            word: None,
             keyboards: vec![],
             keyboard: 0,
             stats: Default::default(),
@@ -1015,6 +1061,11 @@ impl State {
         }
         self.names.get(id).cloned().unwrap_or_else(|| os::util::file_stem(id))
     }
+    /// The name of a program known by its path, as its windows have it.
+    pub fn program(&self, exe: &str) -> String {
+        let own = self.wins.iter().find(|w| w.exe.eq_ignore_ascii_case(exe)).and_then(|w| self.owner.get(&w.hwnd));
+        self.app_name(own.map_or(exe, |o| o))
+    }
     pub fn app(&self, id: &str) -> Option<&os::apps::App> {
         self.apps.iter().find(|a| a.id == id)
     }
@@ -1142,6 +1193,8 @@ impl State {
             Pill::Shot
         } else if toast.is_some() {
             Pill::Toast
+        } else if self.word.as_ref().is_some_and(|w| w.until > now) {
+            Pill::Word
         } else if self.code.as_ref().is_some_and(|c| c.until > now) {
             Pill::Code
         } else if self.track.is_some() && self.song_news() {

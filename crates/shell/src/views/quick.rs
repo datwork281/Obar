@@ -334,7 +334,7 @@ fn main(ui: &mut Ui, mut a: Rect) {
     } else if let Some(m) = st.in_use.microphone.first() {
         ui.p.icon(g::MIC, foot.cut_left(20.0), 14.0, c.warn);
         foot.cut_left(6.0);
-        ui.text(&tr("{} is listening").replace("{}", &st.app_name(m)), foot, 12.5, 400, c.dim);
+        ui.text(&tr("{} is listening").replace("{}", &st.program(m)), foot, 12.5, 400, c.dim);
     }
 }
 

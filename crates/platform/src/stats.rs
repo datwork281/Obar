@@ -280,7 +280,7 @@ fn busy(was: (i64, i64), now: (i64, i64)) -> f32 {
     (1.0 - idle as f64 / time as f64).clamp(0.0, 1.0) as f32
 }
 /// Ask a drive something that needs no rights and does not wake it up.
-fn ask<T: Default>(path: &str, code: u32) -> Option<T> {
+pub(crate) fn ask<T: Default>(path: &str, code: u32) -> Option<T> {
     unsafe {
         let h = CreateFileW(&HSTRING::from(path), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, Default::default(), None).ok()?;
         let (mut out, mut n) = (T::default(), 0u32);
@@ -290,7 +290,7 @@ fn ask<T: Default>(path: &str, code: u32) -> Option<T> {
     }
 }
 /// The number of the drive a letter is on. A volume over several drives has none.
-fn drive(letter: char) -> Option<u32> {
+pub(crate) fn drive(letter: char) -> Option<u32> {
     ask::<STORAGE_DEVICE_NUMBER>(&format!(r"\\.\{letter}:"), IOCTL_STORAGE_GET_DEVICE_NUMBER).map(|d| d.DeviceNumber)
 }
 fn drive_times(n: u32) -> Option<(i64, i64)> {

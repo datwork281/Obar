@@ -218,6 +218,19 @@ reaches it), whether the pointer called it back, whether something of it is open
 - To notice windows that come close, Smooth listens to the end of every move, and to changes of place only from the thread of the window in
   front: listened to globally, they are reported for everything that moves, the pointer included. A look every two seconds catches the rest.
 
+### The system on the pill
+
+`shell/app/system.rs` and `views/system.rs`; what is worth saying is decided in `core/watch.rs`.
+
+- **Microphone.** `audio::microphones` mutes every recording device, not only the default one. Windows keeps that state, also when we are
+  killed: a microphone that opens by itself would be worse than one that stays shut, and the sign in the status corner is there at the next
+  start. Those the user had muted before stay muted afterwards. The pill shows what Windows reports, never what was asked for. There is no
+  such switch for cameras, so there we only open the permissions.
+- **Drives.** `drives::eject` only ever touches a device in a USB port (`of_usb`): the parent of any other disk holds the others too.
+- **Programs that do not answer.** `IsHungAppWindow` for each window every four seconds, told at the second look in a row. Before ending one
+  we ask again, with the process it had. Windows puts a window of class `Ghost` in front of a hung one, and that belongs to `dwm.exe`; it is
+  left out of every list.
+
 ### Pushing the pill away
 
 A pill that comes and goes by itself can be pulled up (`core/tuck.rs`). Then the pointer does not call it for five seconds, and after that only once

@@ -40,6 +40,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 mod hide;
 mod music;
 mod notes;
+mod system;
 
 /// Things that happen at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,6 +68,11 @@ pub enum Tick {
     RevealPill,
     /// A download has gone on for long enough to be shown.
     Job,
+    /// A drive came or went; once more for a slow one.
+    Drives,
+    DrivesLate,
+    /// Does every program still answer?
+    Stuck,
     /// What was deleted is gone for good.
     Undo,
     /// Tell how Telegram can give its words instead of pictures.
@@ -167,6 +173,7 @@ struct Passing {
 
 pub struct Services {
     pub audio: Sender<audio::Cmd>,
+    pub mic: Sender<Option<bool>>,
     pub media: Sender<media::Cmd>,
     pub net: Sender<net::Cmd>,
     /// While something needs them.
@@ -207,6 +214,9 @@ pub struct App {
     host: isize,
     _shell_hook: win::ShellHook,
     pub to: Services,
+    hears: smooth_core::watch::Users,
+    films: smooth_core::watch::Users,
+    stuck: smooth_core::watch::Stuck,
     pub screens: Vec<Overlay>,
     pub shown: Shown,
     pub dirty: u32,
@@ -359,6 +369,7 @@ impl App {
         st.autostart = crate::install::autostart();
         let to = Services {
             audio: audio::start(link.post(Msg::Sound)),
+            mic: audio::microphones(link.post(Msg::Mic)),
             media: media::start(link.post(Msg::Track), link.post(Msg::Players)),
             net: net::start(link.post(Msg::Net)),
             notes: st.cfg.reads_notifications().then(|| notify::start(link.post(Msg::Notes))),
@@ -383,6 +394,9 @@ impl App {
             host,
             _shell_hook: shell_hook,
             to,
+            hears: Default::default(),
+            films: Default::default(),
+            stuck: Default::default(),
             screens: vec![],
             shown: Shown::default(),
             dirty: topic::ALL,
@@ -470,6 +484,7 @@ impl App {
         let _ = std::fs::remove_dir_all(file(DRAWN));
         wins::watch(a.link.post(Msg::Windows));
         os::privacy::watch(a.link.post(Msg::InUse));
+        a.look_for_drives();
         os::apps::watch(a.link.post(|()| Msg::AppsChanged));
         os::desktops::watch(a.link.post(Msg::Desktops));
         a.refresh_apps();
@@ -685,6 +700,13 @@ impl App {
         } else if home && playing {
             self.after(Tick::Second, 1000);
         }
+        if self.visible && !self.game && self.st.cfg.island.stuck {
+            if !self.waiting(Tick::Stuck) {
+                self.after(Tick::Stuck, 4000);
+            }
+        } else {
+            self.cancel(Tick::Stuck);
+        }
         // When does what the pill shows run out?
         let now = Instant::now();
         let ends = [
@@ -695,6 +717,7 @@ impl App {
             self.st.shot.map(|s| s.until),
             self.st.song_until,
             self.st.job_until,
+            self.st.word.as_ref().map(|w| w.until),
         ];
         if let Some(t) = ends.into_iter().flatten().filter(|t| *t > now).min() {
             self.cancel(Tick::Pill);
@@ -753,6 +776,7 @@ impl App {
                     }
                 }
                 self.shot_expires();
+                self.word_expires();
                 self.say_held();
                 self.dirty |= topic::PILL | topic::NOTES;
             }
@@ -830,6 +854,14 @@ impl App {
             Tick::RevealPill if self.tuck.is_none() => self.call_pill(),
             Tick::RevealPill => {}
             Tick::Undo => self.forget_undo(),
+            Tick::Drives | Tick::DrivesLate => self.look_for_drives(),
+            Tick::Stuck => {
+                self.look_for_stuck();
+                // Nothing else may change for a long time, so it does not wait for the next repaint.
+                if self.visible && !self.game && self.st.cfg.island.stuck {
+                    self.after(Tick::Stuck, 4000);
+                }
+            }
             Tick::Job => {
                 self.job = self.st.job().map(|j| j.0);
                 if self.job.is_some() {
@@ -1037,6 +1069,11 @@ impl App {
                 self.visible = on;
                 self.dirty |= topic::CLOCK;
             }
+            Ev::Drives => {
+                // Every window hears of it, and the disk takes a moment to be readable.
+                self.after(Tick::Drives, 700);
+                self.after(Tick::DrivesLate, 3500);
+            }
             Ev::Brightness(pct) => {
                 let v = (pct as f32 / 100.0).clamp(0.0, 1.0);
                 let prev = self.st.brightness_level.replace(v);
@@ -1229,9 +1266,11 @@ impl App {
                 }
             }
             Msg::InUse(v) => {
-                st.in_use = v;
-                self.dirty |= topic::PRIVACY;
+                self.in_use(v);
             }
+            Msg::Mic(m) => self.microphones(m),
+            Msg::Drives(v) => self.drives(v),
+            Msg::Ejected(l, how) => self.ejected(l, how),
             Msg::Notes(e) => self.notes(e),
             Msg::Popup(p) => self.popup(p),
             Msg::Tray(e) => self.tray(e),

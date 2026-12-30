@@ -204,8 +204,16 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
                 i(g::SPEED, tr("Task Manager"), Act::Url("taskmgr.exe".into())),
                 i(g::RESTART, tr("Restart Explorer"), Act::RestartExplorer),
                 None,
-                i(g::CLOSE, tr("Quit"), Act::Quit),
             ]);
+            if st.mic.there {
+                v.push(if st.mic.off { i(g::MIC, tr("Turn the microphone on"), Act::MicOff(false)) } else { i(g::MIC_OFF, tr("Turn the microphone off"), Act::MicOff(true)) });
+            }
+            let drives = st.drives.iter().flatten().filter(|d| d.ejects);
+            v.extend(drives.map(|d| i(g::EJECT, &tr("Eject {}").replace("{}", &super::system::drive_name(d)), Act::Eject(d.letter))));
+            if v.last().is_some_and(|l| l.is_some()) {
+                v.push(None);
+            }
+            v.extend([i(g::CLOSE, tr("Quit"), Act::Quit)]);
             v
         }
         Menu::Window(h) => {

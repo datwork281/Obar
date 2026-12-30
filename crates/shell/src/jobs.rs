@@ -32,6 +32,10 @@ pub enum Msg {
     Screens(Vec<os::power::Screen>),
     Schemes((Option<os::power::Mode>, Vec<os::power::Plan>)),
     InUse(os::privacy::InUse),
+    Mic(os::audio::Mic),
+    /// The drives that can be taken away.
+    Drives(Vec<os::drives::Drive>),
+    Ejected(char, os::drives::Gone),
     Notes(os::notify::Event),
     /// A program has drawn a notification of its own.
     Popup(os::popups::Popup),

@@ -9,6 +9,7 @@ pub mod settings;
 pub mod stage;
 pub mod start;
 pub mod switcher;
+pub mod system;
 pub mod update;
 pub mod welcome;
 pub mod widgets;
@@ -158,6 +159,7 @@ pub fn key(st: &State, w: &What) -> Key {
                 Pill::Toast => st.toast.as_ref().map_or(String::new(), |t| format!("t{}{}", t.note.id, t.note.title)),
                 Pill::Next => st.pill_event().map_or_else(|| "n".into(), |(e, kind)| format!("n{kind:?}{}", e.title)),
                 Pill::Job => format!("j{:?}", st.job().map(|j| j.0)),
+                Pill::Word => format!("w{:?}{}", st.word.as_ref().map(|w| &w.said), st.mic.off),
                 p => format!("{p:?}"),
             },
             String::new(),

@@ -581,6 +581,12 @@ pub struct Mine {
     pub ring: bool,
     /// How far downloads and copies are, for apps that tell.
     pub progress: bool,
+    /// Apps that begin to use the microphone or the camera.
+    pub privacy: bool,
+    /// USB drives that are plugged in.
+    pub drives: bool,
+    /// Programs that do not answer.
+    pub stuck: bool,
 }
 impl Mine {
     pub const WORDS_MAX: usize = 40;
@@ -601,6 +607,9 @@ impl Default for Mine {
             split: true,
             ring: true,
             progress: true,
+            privacy: true,
+            drives: true,
+            stuck: true,
         }
     }
 }

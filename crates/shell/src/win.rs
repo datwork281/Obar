@@ -57,6 +57,8 @@ pub enum Ev {
     Visible(bool),
     /// Built-in display brightness changed (0–100).
     Brightness(u8),
+    /// A drive has come or gone.
+    Drives,
     Power,
     Explorer,
     /// Explorer reported that appbar positions changed (`ABN_POSCHANGED`).
@@ -386,6 +388,16 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 }
                 _ => push(Ev::Power),
             },
+            WM_DEVICECHANGE => {
+                const CAME: usize = 0x8000;
+                const WENT: usize = 0x8004;
+                const VOLUME: u32 = 2;
+                // The kind stands second in every message of this sort.
+                if [CAME, WENT].contains(&w.0) && l.0 != 0 && *(l.0 as *const u32).add(1) == VOLUME {
+                    push(Ev::Drives);
+                }
+                return LRESULT(1);
+            }
             WM_WTSSESSION_CHANGE => match w.0 as u32 {
                 WTS_SESSION_LOCK => push(Ev::Visible(false)),
                 WTS_SESSION_UNLOCK => push(Ev::Visible(true)),

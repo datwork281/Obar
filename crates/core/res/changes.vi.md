@@ -4,6 +4,7 @@
 - Nơi xem thời tiết ở Việt Nam dùng tên sau sáp nhập, đủ dấu, tìm được cả khi không có mạng. Gõ tên cũ vẫn ra.
 - Start mở nhanh và gọn hơn: mọi ứng dụng nằm trong một lưới đều, chữ cái dồn về một cột bên phải. Bấm một chữ để tới đó.
 - Ghim ứng dụng trong Start: bấm chuột phải vào ứng dụng, chọn "Ghim vào Start". Kéo để xếp lại, thả ứng dụng này lên ứng dụng kia để tạo thư mục.
+- Island báo thay cho hệ thống. Ứng dụng nào vừa dùng micrô hay camera thì Island nói tên, bấm một cái là tắt micrô với mọi ứng dụng. Cắm ổ USB: mở, hoặc tháo an toàn. Ứng dụng không phản hồi: chờ, hoặc đóng hẳn sau hai lần bấm. Tắt từng mục ở Cài đặt, Island.
 - Bấm vào tai nghe hay loa Bluetooth để kết nối hoặc ngắt. Đèn ngủ bật tắt ngay tại chỗ.
 - Cài đặt nhanh gọn hơn: ô "Mạng" chỉ còn khi cắm dây, âm lượng từng ứng dụng ở một chỗ. Lịch chuyển lên trên, các nút nằm dưới, gần thanh và luôn đứng yên một chỗ.
 - "Tối nay lúc 8:30" là 20:30. Hẹn giờ hiểu `1h30`, `.5h` và `1:30:00`.

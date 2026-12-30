@@ -23,38 +23,38 @@ pub const SHOT_ROUND: f32 = 10.0;
 pub const CODE_SIZE: (f32, f32) = (400.0, 196.0);
 
 /// Lays things out from left to right. Without a painter it only measures.
-struct Flow<'u, 'a, 'p> {
-    ui: Option<&'u mut Ui<'a, 'p>>,
-    sh: &'u Shared,
-    c: Palette,
-    x: f32,
-    h: f32,
+pub(super) struct Flow<'u, 'a, 'p> {
+    pub(super) ui: Option<&'u mut Ui<'a, 'p>>,
+    pub(super) sh: &'u Shared,
+    pub(super) c: Palette,
+    pub(super) x: f32,
+    pub(super) h: f32,
 }
 impl<'a, 'p> Flow<'_, 'a, 'p> {
-    fn add(&mut self, w: f32, f: impl FnOnce(&mut Ui<'a, 'p>, Rect)) {
+    pub(super) fn add(&mut self, w: f32, f: impl FnOnce(&mut Ui<'a, 'p>, Rect)) {
         let r = rect(self.x, 0.0, w, self.h);
         if let Some(ui) = &mut self.ui {
             f(ui, r);
         }
         self.x += w;
     }
-    fn gap(&mut self, w: f32) {
+    pub(super) fn gap(&mut self, w: f32) {
         self.x += w;
     }
-    fn text(&mut self, s: &str, size: f32, weight: u16, col: Color) {
+    pub(super) fn text(&mut self, s: &str, size: f32, weight: u16, col: Color) {
         self.sized(s, s, size, weight, col);
     }
     /// Text in the space `like` would take, so that the island does not twitch with every digit.
-    fn sized(&mut self, s: &str, like: &str, size: f32, weight: u16, col: Color) {
+    pub(super) fn sized(&mut self, s: &str, like: &str, size: f32, weight: u16, col: Color) {
         let w = self.sh.measure(s, size, weight, None).0.max(self.sh.measure(like, size, weight, None).0).ceil() + 1.0;
         self.add(w, |ui, r| ui.text(s, r, size, weight, col));
     }
     /// As wide as any time with as many figures, so that nothing moves each minute and 1:07 leaves no hole.
-    fn time(&mut self, s: &str, size: f32, col: Color) {
+    pub(super) fn time(&mut self, s: &str, size: f32, col: Color) {
         let like: String = s.chars().map(|c| if c.is_ascii_digit() { '0' } else { c }).collect();
         self.sized(s, &like, size, 600, col);
     }
-    fn icon(&mut self, glyph: char, size: f32, col: Color) {
+    pub(super) fn icon(&mut self, glyph: char, size: f32, col: Color) {
         self.add(size + 2.0, |ui, r| ui.p.icon(glyph, r, size, col));
     }
 }
@@ -221,6 +221,11 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
             }
             Pill::Shot => (tr("Screenshot").into(), Act::Open(What::Shot)),
             Pill::Code => (format!("{}: {}", tr("Copy"), st.code.as_ref()?.digits), Act::CopyCode),
+            Pill::Word => {
+                let s = &st.word.as_ref()?.said;
+                let (title, sub) = super::system::words(st, s);
+                (if sub.is_empty() { title } else { format!("{title}. {sub}") }, super::system::main_act(s))
+            }
             Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(st.song_panel())),
             Pill::Job => {
                 let (h, part, _) = st.job()?;
@@ -453,12 +458,13 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             if let Some(k) = st.keyboards.iter().find(|k| k.id == active_kb).filter(|_| st.cfg.bar.language && st.keyboards.len() > 1) {
                 chunk(f, tr("Keyboard language"), k.name.clone(), Act::Open(What::Menu(Menu::Keyboard)), &mut |f| f.text(&k.short, 12.5, 600, c.text));
             }
+            if st.mic.off || !st.in_use.microphone.is_empty() {
+                let (glyph, col, says) = if st.mic.off { (g::MIC_OFF, c.bad, tr("Turn the microphone on")) } else { (g::MIC, c.warn, tr("Turn the microphone off")) };
+                let who = st.in_use.microphone.first().map_or(String::new(), |a| tr("{} is listening").replace("{}", &st.program(a)));
+                chunk(f, says, who, Act::MicOff(!st.mic.off), &mut |f| f.icon(glyph, 14.0, col));
+            }
             let now = format!("{}, {}", if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name }, percent(st.sound.volume));
             chunk(f, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
-                if !st.in_use.microphone.is_empty() {
-                    f.icon(g::MIC, 13.0, c.warn);
-                    f.gap(7.0);
-                }
                 if !st.in_use.camera.is_empty() {
                     f.icon(g::CAMERA, 13.0, c.good);
                     f.gap(7.0);
@@ -1235,6 +1241,7 @@ fn pill(f: &mut Flow, st: &State) {
             f.icon(if k.copied { g::CHECK } else { g::COPY }, 14.0, if k.copied { c.good } else { c.dim });
             f.gap(18.0);
         }
+        Pill::Word => super::system::pill(f, st),
         Pill::Volume => {
             let v = if st.sound.muted { 0.0 } else { st.sound.volume };
             f.gap(16.0);
