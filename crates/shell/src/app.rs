@@ -1768,7 +1768,7 @@ impl App {
             self.after(Tick::Cover, 500);
             // Better before there is a tray host of ours in between, but not at any price.
             taskbar::finish(Duration::from_millis(300));
-            tray::start(self.link.post(Msg::Tray), self.link.post(Msg::Mark));
+            tray::start(store::load_list(&file("background.json")), self.link.post(Msg::Tray), self.link.post(Msg::Mark));
             self.after(Tick::Marks, 1500);
         }
         self.reserve();
@@ -1962,6 +1962,7 @@ impl App {
         self.close_menu();
         self.close_folder();
         self.cancel(Tick::Unhover);
+        self.st.background_asked &= matches!(what, What::Quick(_));
         // A screen that has just lost its bar cannot show anything.
         let monitor = monitor.filter(|m| self.screen(*m).is_some()).unwrap_or_else(|| match &self.shown.panel {
             Some(p) => p.monitor,
@@ -2126,6 +2127,7 @@ impl App {
         self.clear_tray_menu();
         self.close_menu();
         self.close_folder();
+        self.st.background_asked = false;
         self.shown.phone_ready = false;
         self.cancel(Tick::PhoneReveal);
         self.shown.tip = None;
@@ -2350,6 +2352,9 @@ impl App {
                 self.st.tray = v;
                 self.dirty |= topic::TRAY;
             }
+            tray::Event::Keep(v) => {
+                let _ = store::save(&file("background.json"), &v);
+            }
             tray::Event::Balloon { hwnd, title, body } => {
                 let exe = self.st.tray.iter().find(|i| i.hwnd == hwnd).and_then(|i| util::process_path(tray::owner_pid(i))).unwrap_or_default();
                 let id = self.st.apps.iter().find(|a| a.target.eq_ignore_ascii_case(&exe)).map_or(exe, |a| a.id.clone());
@@ -2477,6 +2482,9 @@ impl App {
         }
         self.unsaved.config = true;
         self.after(Tick::Save, 400);
+        if was.home.timeline != now.home.timeline {
+            self.st.month = None;
+        }
         if was.general.online != now.general.online {
             smooth_platform::web::allow(now.general.online);
             if now.general.online {

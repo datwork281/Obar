@@ -2,6 +2,7 @@
 pub mod alerts;
 pub mod appear;
 pub mod aura;
+pub mod background;
 pub mod bt;
 pub mod bubble;
 pub mod calc;

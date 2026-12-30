@@ -288,6 +288,14 @@ passes it on unchanged, so Explorer stays up to date and takes over without a ga
 not documented by Microsoft; the notes of the [ManagedShell](https://github.com/cairoshell/ManagedShell) project (Apache-2.0) were the source.
 The parser accepts any bytes without panicking.
 
+Programs are asked to send their icons when we start, but quite a few do not. So there are two more sources:
+
+- `background.json` keeps what a program told us, with the message it wants for a click (`core/background.rs`). It counts only if the window still belongs
+  to the same process, by number and time of birth, and Explorer still has the icon.
+- `platform/tray_find.rs` goes through what Windows notes down in `Control Panel\NotifyIconSettings` and asks Explorer about each with
+  `Shell_NotifyIconGetRect`, 4, 12 and 40 seconds after the start and when a stranger turns up. That gives name and picture but not the message, so
+  a click only brings the app forward or opens our own menu, until the program speaks for itself.
+
 ## Faces
 
 Windows gives other programs the words of a notification but not its picture. That is in the original text, which Windows keeps in

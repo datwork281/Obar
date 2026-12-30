@@ -13,13 +13,13 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 pub enum Key {
     /// The Windows key on its own.
     Win,
-    /// Win+1…9, counted from 0; with Shift: a new window.
+    /// Win+1…9 and 0 for the tenth, counted from 0; with Shift: a new window.
     App(usize, bool),
     Quick,
     /// Win+N: the notifications in the home panel.
     Notifications,
     Tray,
-    /// Win+Alt+1…9: the menu of an app.
+    /// Win+Alt+1…9 and 0: the menu of an app.
     AppMenu(usize),
     /// Win+T: along the buttons of the bar; Shift goes backwards.
     Walk(bool),
@@ -329,10 +329,9 @@ impl Machine {
                 self.kept = true;
                 return Verdict { swallow: true, mask: down && !was, key: (down && !was).then_some(Key::Sound) };
             }
-            if on.win && !self.shift && (0x31..=0x39).contains(&vk) && self.alt != ctrl {
+            if let Some(n) = place(vk).filter(|_| on.win && !self.shift && self.alt != ctrl) {
                 // With Ctrl it goes through the windows of an app, as a click does.
                 (self.kept, self.alt_kept) = (true, self.alt);
-                let n = vk as usize - 0x31;
                 return Verdict { swallow: true, mask: down && !was, key: (down && !was).then_some(if ctrl { Key::App(n, false) } else { Key::AppMenu(n) }) };
             }
             if !self.alt && !ctrl {
@@ -340,7 +339,7 @@ impl Machine {
                     0x56 if on.clips && !self.shift => Some(Key::Clips),
                     0x20 if on.layout => Some(Key::Layout(self.shift)),
                     _ if !on.win => None,
-                    0x31..=0x39 => Some(Key::App(vk as usize - 0x31, self.shift)),
+                    0x30..=0x39 => place(vk).map(|n| Key::App(n, self.shift)),
                     0x41 if !self.shift => Some(Key::Quick),
                     0x42 if !self.shift => Some(Key::Tray),
                     0x54 => Some(Key::Walk(self.shift)),
@@ -370,6 +369,11 @@ impl Machine {
         }
         out
     }
+}
+
+/// Which app a digit stands for. As on the keyboard, 0 comes after 9.
+fn place(vk: u16) -> Option<usize> {
+    (0x30..=0x39).contains(&vk).then(|| (vk as usize - 0x30 + 9) % 10)
 }
 
 /// The shortcuts of Windows that the shell can carry out by itself.
@@ -532,6 +536,10 @@ pub fn stop() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn zero_is_the_tenth_app() {
+        assert_eq!([0x31, 0x32, 0x39, 0x30, 0x2F, 0x3A].map(place), [Some(0), Some(1), Some(8), Some(9), None, None]);
+    }
     const ALL: On = On { win_only: false, win: true, alt_tab: true, volume: true, clips: true, layout: true, alt_shift: true, notes: true, switching: false, deaf: false };
     fn run(m: &mut Machine, on: &On, keys: &[(u16, bool)]) -> Vec<Verdict> {
         keys.iter().map(|k| m.step(k.0, k.1, on, 0, false)).collect()

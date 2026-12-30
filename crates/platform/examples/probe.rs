@@ -122,20 +122,41 @@ fn main() {
             "tidy" => util::give_back(),
             // Time to look at the process from outside.
             "pause" => wait(4000),
+            // Only asks; whoever keeps the icons at the moment goes on doing so.
+            "tray-found" => {
+                let t = std::time::Instant::now();
+                let all = tray::in_explorer();
+                println!("{} in {} ms", all.len(), t.elapsed().as_millis());
+                for i in all {
+                    println!("{} | {} | {} | picture={}", i.program.rsplit('\\').next().unwrap_or(""), i.name, i.pin_key, i.image.is_some());
+                }
+            }
+            // Takes the icons for a while, ends, and begins again with what it had kept.
             "tray" => {
-                let (tx, rx) = std::sync::mpsc::channel();
-                tray::start(
-                    std::sync::Arc::new(move |e| {
-                        let _ = tx.send(e);
-                    }),
-                    std::sync::Arc::new(|_| ()),
-                );
-                wait(3000);
-                tray::stop();
-                let last = rx.try_iter().filter_map(|e| if let tray::Event::Icons(v) = e { Some(v) } else { None }).last().unwrap_or_default();
-                for i in last {
-                    let exe = util::process_path(tray::owner_pid(&i)).unwrap_or_default();
-                    println!("{} uid={} hidden={} of windows={} picture={}", exe.rsplit('\\').next().unwrap_or(""), i.uid, i.hidden, i.of_windows(), i.image.is_some());
+                let mut kept = vec![];
+                for (round, time) in [("first", 12_000), ("again, at once", 400)] {
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    tray::start(
+                        std::mem::take(&mut kept),
+                        std::sync::Arc::new(move |e| {
+                            let _ = tx.send(e);
+                        }),
+                        std::sync::Arc::new(|_| ()),
+                    );
+                    wait(time);
+                    tray::stop();
+                    let mut icons = vec![];
+                    for e in rx.try_iter() {
+                        match e {
+                            tray::Event::Icons(v) => icons = v,
+                            tray::Event::Keep(v) => kept = v,
+                            tray::Event::Balloon { .. } => {}
+                        }
+                    }
+                    println!("-- {round}: {} icons, {} to keep", icons.len(), kept.len());
+                    for i in icons {
+                        println!("{} | {} | shown={} answers={}", i.program.rsplit('\\').next().unwrap_or(""), i.name, i.available(), i.answers());
+                    }
                 }
             }
             "wall" => {

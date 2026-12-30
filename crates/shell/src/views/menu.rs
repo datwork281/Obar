@@ -191,6 +191,24 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
         Menu::File(path) => {
             vec![i(g::WINDOW, tr("Open"), Act::Url(path.clone())), i(g::FOLDER, tr("Show in folder"), Act::Reveal(path.clone())), i(g::COPY, tr("Copy the path"), Act::Copy(path.clone()))]
         }
+        Menu::Clock | Menu::Corner => {
+            let url = |glyph, label: &str, to: &str| i(glyph, label, Act::Url(to.into()));
+            let mut v = if *m == Menu::Clock {
+                vec![url(g::CLOCK, tr("Adjust date and time"), "ms-settings:dateandtime"), url(g::BELL, tr("Notification settings"), "ms-settings:notifications")]
+            } else {
+                vec![
+                    i(g::VOLUME[3], tr("Volume mixer"), Act::Open(What::Quick(Quick::Sound))),
+                    url(g::VOLUME[1], tr("Sound settings"), "ms-settings:sound"),
+                    url(g::NETWORK, tr("Network settings"), "ms-settings:network"),
+                ]
+            };
+            if *m == Menu::Corner && st.battery.is_some() {
+                v.push(url(g::POWER, tr("Power settings"), "ms-settings:powersleep"));
+            }
+            v.push(None);
+            v.extend(items(st, monitor, &Menu::Bar));
+            v
+        }
         Menu::Bar => {
             let mut v = vec![];
             if st.update.newer().is_some() {
@@ -299,6 +317,9 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
         Menu::Tray(pid, key) => {
             let (glyph, label) = if st.cfg.bar.tray_pins.contains(key) { (g::UNPIN, tr("Unpin from the bar")) } else { (g::PIN, tr("Pin to the bar")) };
             let mut rows = vec![i(glyph, label, super::quick::toggle_pin(key.clone()))];
+            if st.tray.iter().any(|t| t.pin_key == *key && !t.answers()) {
+                rows.push(i(g::INFO, tr("Restart it for its own menu"), Act::None));
+            }
             if let Some(pid) = pid {
                 rows.push(bad(g::STOP, tr("End task"), Act::EndProcess(*pid)));
             }

@@ -17,6 +17,8 @@ const W: f32 = 472.0;
 const PAD: f32 = 18.0;
 const TAB_BODY_H: f32 = 384.0;
 const TIMELINE_H: f32 = 224.0;
+/// The line that says how many events did not fit.
+const MORE: f32 = 30.0;
 
 fn tabs(st: &State) -> Vec<Tab> {
     let h = &st.cfg.home;
@@ -29,8 +31,20 @@ fn tab(st: &State) -> Option<Tab> {
     let t = tabs(st);
     t.iter().copied().find(|x| *x == st.tab).or(t.first().copied())
 }
-fn weeks(st: &State) -> usize {
-    if !st.month {
+/// The weeks and what is under them. It does not depend on the day, the month or the way the day is shown, so the panel
+/// keeps its size: what the month does not need belongs to the list.
+const CALENDAR_BODY: f32 = 6.0 * WEEK + 110.0;
+const WEEK: f32 = 38.0;
+/// The month and its name, and the names of the days.
+const CALENDAR_HEAD: f32 = 34.0 + 22.0 + 8.0;
+
+/// The list leaves room for the whole month, the timeline needs that room itself. What is told about one event does too.
+fn month_shown(st: &State, ctx: Ctx) -> bool {
+    let fits = || super::quick::fits_with_calendar(st, ctx, CALENDAR_HEAD + 6.0 * WEEK);
+    st.selected_event.is_none() && st.month.unwrap_or_else(|| !st.cfg.home.timeline && fits())
+}
+fn weeks(st: &State, month: bool) -> usize {
+    if !month {
         return 1;
     }
     if st.cfg.general.calendar.is_jalali() {
@@ -154,12 +168,6 @@ fn body_height(st: &State, sh: &Shared, on: Tab, w: f32) -> f32 {
     }
 }
 
-fn classic_calendar_height(st: &State, sh: &Shared, w: f32) -> f32 {
-    let grid = 34.0 + 22.0 + weeks(st) as f32 * 38.0 + 8.0;
-    let agenda = calendar_body_height(st, sh, w).clamp(60.0, 260.0);
-    grid + agenda + 8.0 + 40.0
-}
-
 pub fn size(st: &State, _sh: &Shared, ctx: Ctx) -> (f32, f32) {
     let h = &st.cfg.home;
     let mut y = PAD + 50.0 + 12.0;
@@ -238,14 +246,11 @@ pub fn draw(ui: &mut Ui) {
     }
 }
 
-/// How high the calendar above the quick settings wants to be.
 /// The head, the names of the days and the weeks shown.
-pub(super) fn calendar_grid_height(st: &State) -> f32 {
-    34.0 + 22.0 + weeks(st) as f32 * 38.0 + 8.0
+pub(super) fn calendar_grid_height(st: &State, ctx: Ctx) -> f32 {
+    CALENDAR_HEAD + weeks(st, month_shown(st, ctx)) as f32 * WEEK
 }
-pub(super) fn calendar_height(st: &State, sh: &Shared, w: f32) -> f32 {
-    classic_calendar_height(st, sh, w)
-}
+pub(super) const CALENDAR_H: f32 = CALENDAR_HEAD + CALENDAR_BODY + 8.0 + 40.0;
 /// The month or week, what is on the chosen day, and a line to add to it.
 pub(super) fn calendar(ui: &mut Ui, mut a: Rect) {
     let st = ui.st;
@@ -679,6 +684,7 @@ pub fn body(ui: &mut Ui) {
 
 fn draw_calendar_chrome(ui: &mut Ui, a: &mut Rect) {
     let (st, c) = (ui.st, ui.c);
+    let month = month_shown(st, ui.ctx);
     let cal = st.cfg.general.calendar;
     let jalali = cal.is_jalali();
     let dual = cal.is_dual();
@@ -687,7 +693,7 @@ fn draw_calendar_chrome(ui: &mut Ui, a: &mut Rect) {
     let jday = st.day.to_jalali();
     let mut head = a.cut_top(34.0);
     let step = |n: i64| {
-        let next = if st.month {
+        let next = if month {
             if jalali {
                 jday.add_months(n as i32).to_gregorian()
             } else {
@@ -714,19 +720,19 @@ fn draw_calendar_chrome(ui: &mut Ui, a: &mut Rect) {
     let title = if jalali { jalali_month_title(jday) } else { smooth_core::i18n::month_year(st.day) };
     let w = ui.p.measure(&title, 14.0, 600) + 34.0;
     let mut t = head.cut_left(w);
-    ui.spot(t.inset(-4.0, 3.0), tr("Whole month"), 9.0, Act::Month).role = Role::Toggle(st.month);
+    ui.spot(t.inset(-4.0, 3.0), tr("Whole month"), 9.0, Act::Month(!month)).role = Role::Toggle(month);
     ui.p.icon(g::DOWN, t.cut_right(20.0), 10.0, c.dim);
     ui.text(&title, t, 14.0, 600, c.text);
 
     let first = if jalali {
-        let anchor = if st.month { JalaliDate::new(jday.y, jday.m, 1).to_gregorian() } else { st.day };
+        let anchor = if month { JalaliDate::new(jday.y, jday.m, 1).to_gregorian() } else { st.day };
         anchor.week_start_day(5)
     } else {
-        if st.month { Date::new(st.day.y, st.day.m, 1) } else { st.day }.week_start(monday)
+        if month { Date::new(st.day.y, st.day.m, 1) } else { st.day }.week_start(monday)
     };
     if dual && head.w > 46.0 {
-        let span_first = if st.month { JalaliDate::new(jday.y, jday.m, 1).to_gregorian() } else { first };
-        let span_last = if st.month { JalaliDate::new(jday.y, jday.m, jday.month_len()).to_gregorian() } else { first.add(6) };
+        let span_first = if month { JalaliDate::new(jday.y, jday.m, 1).to_gregorian() } else { first };
+        let span_last = if month { JalaliDate::new(jday.y, jday.m, jday.month_len()).to_gregorian() } else { first.add(6) };
         let greg_span = if span_first.m == span_last.m {
             format!("{} {}", short_greg_month(span_first.m), span_first.y)
         } else if span_first.y == span_last.y {
@@ -744,8 +750,8 @@ fn draw_calendar_chrome(ui: &mut Ui, a: &mut Rect) {
         let name = if jalali { jalali_weekday_short(wday) } else { weekday_short(wday).trim_end_matches('.') };
         ui.center(name, r, 11.5, 400, c.faint);
     }
-    for week in 0..weeks(st) {
-        for (i, r) in a.cut_top(38.0).inset(0.0, 1.0).columns(7, 4.0).into_iter().enumerate() {
+    for week in 0..weeks(st, month) {
+        for (i, r) in a.cut_top(WEEK).inset(0.0, 1.0).columns(7, 4.0).into_iter().enumerate() {
             let d = first.add((week * 7 + i) as i64);
             let dj = jalali.then(|| d.to_jalali());
             let on = d == st.day;
@@ -755,7 +761,7 @@ fn draw_calendar_chrome(ui: &mut Ui, a: &mut Rect) {
             } else if d == today {
                 ui.p.stroke(q, 11.0, 1.5, c.accent);
             }
-            let outside = if let Some(dj) = dj { st.month && dj.m != jday.m } else { st.month && d.m != st.day.m };
+            let outside = if let Some(dj) = dj { month && dj.m != jday.m } else { month && d.m != st.day.m };
             let col = if on {
                 c.on_accent
             } else if outside {
@@ -797,9 +803,16 @@ fn draw_agenda_list_body(ui: &mut Ui, a: &mut Rect, list: &[AgendaItem], clamp: 
         ui.empty(rect(a.x, a.y, a.w, a.h.min(110.0)), g::CALENDAR, tr("Nothing planned"), "");
         return;
     }
-    for item in list {
-        let row_h = if !item.place.is_empty() { 50.0 } else { 44.0 };
-        if clamp && a.h < row_h {
+    let row = |item: &AgendaItem| if item.place.is_empty() { 44.0 } else { 50.0 };
+    for (n, item) in list.iter().enumerate() {
+        let row_h = row(item);
+        // The last line says what did not fit.
+        let last = n + 1 == list.len();
+        if clamp && (a.h < row_h || !last && a.h < row_h + MORE && a.h < list[n..].iter().map(row).sum::<f32>()) {
+            let r = a.cut_top(a.h.min(MORE)).inset(0.0, 2.0);
+            // A week leaves room for more of them, and the timeline has room for all.
+            let act = if month_shown(st, ui.ctx) { Act::Month(false) } else { Act::Set(Rc::new(|c| c.home.timeline = true)) };
+            ui.button(r, None, &tr("{} more events").replace("{}", &(list.len() - n).to_string()), Kind::Quiet, act);
             break;
         }
         let mut r = a.cut_top(row_h).inset(0.0, 2.5);
@@ -911,7 +924,7 @@ fn draw_timeline_body(ui: &mut Ui, a: &mut Rect, list: &[AgendaItem], clamp: boo
         a.cut_top(6.0);
     }
 
-    let tl_h = if clamp { a.h.clamp(110.0, TIMELINE_H) } else { TIMELINE_H };
+    let tl_h = if clamp { a.h.max(110.0) } else { TIMELINE_H };
     let box_r = a.cut_top(tl_h);
     ui.p.fill(box_r, 14.0, c.card);
     let inner = box_r.inset(10.0, 10.0);
@@ -1098,12 +1111,12 @@ fn draw_event_detail(ui: &mut Ui, r: Rect, item: &AgendaItem) {
         let meet = is_meeting_link(&item.link);
         let lbl = if meet { tr("Join meeting") } else { tr("Open in Calendar") };
         let gl = if meet { g::CAMERA } else { g::GLOBE };
-        let bw = (ui.p.measure(lbl, 12.0, 600) + 40.0).clamp(108.0, 180.0).min(actions.w);
+        let bw = (ui.p.measure(lbl, 13.0, 600) + 46.0).clamp(108.0, 200.0).min(actions.w);
         ui.button(actions.cut_left(bw), Some(gl), lbl, Kind::Primary, Act::Url(item.link.clone()));
         actions.cut_left(8.0);
     }
     let copy_text = [item.title.as_str(), when.as_str(), item.place.as_str(), item.link.as_str()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
-    let cw = (ui.p.measure(tr("Copy"), 12.0, 600) + 34.0).clamp(68.0, 100.0).min(actions.w);
+    let cw = (ui.p.measure(tr("Copy"), 13.0, 600) + 46.0).clamp(68.0, 120.0).min(actions.w);
     ui.button(actions.cut_left(cw), Some(g::COPY), tr("Copy"), Kind::Normal, Act::Copy(copy_text));
     if let Some(k) = item.own {
         let dr = actions.cut_right(30.0).center(28.0, 28.0);

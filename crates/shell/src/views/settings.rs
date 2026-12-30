@@ -668,7 +668,7 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("All shortcuts"));
             for (k, t) in [
                 ("Win", tr("Start and search")),
-                ("Win + 1…9", tr("Open or switch to an app on the bar")),
+                ("Win + 1…9, 0", tr("Open or switch to an app on the bar")),
                 ("Win + Shift + 1…9", tr("New window of that app")),
                 ("Shift + Click", tr("New window of that app")),
                 ("Win + Alt + 1…9", tr("Menu of that app")),

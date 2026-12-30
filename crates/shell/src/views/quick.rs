@@ -2,7 +2,6 @@
 use super::bar::{battery_glyph, net_glyph, percent, volume_glyph};
 use crate::state::*;
 use crate::ui::*;
-use smooth_compose::painter::Shared;
 use smooth_core::i18n::tr;
 use smooth_core::{rect, Rect};
 use smooth_platform::power::Mode;
@@ -25,10 +24,19 @@ fn tray(st: &State) -> Vec<usize> {
     st.tray.iter().enumerate().filter(|(_, i)| i.available()).map(|(i, _)| i).collect()
 }
 
+/// Programs in the background are on the bar. Those that do not fit are here, and all of them for whoever asks with Win+B.
+fn shows_background(st: &State, ctx: Ctx) -> bool {
+    super::bar::tray_overflows(st, ctx) || st.background_asked && !tray(st).is_empty()
+}
+
 fn tray_label(st: &State, i: usize) -> String {
-    let tip = &st.tray[i].tip;
-    if tip.is_empty() {
-        tr("App in the background").to_string()
+    let (tip, name) = (&st.tray[i].tip, &st.tray[i].name);
+    if tip.trim().is_empty() {
+        if name.is_empty() {
+            tr("App in the background").to_string()
+        } else {
+            name.clone()
+        }
     } else {
         tip.replace(['\r', '\n'], " ")
     }
@@ -60,28 +68,55 @@ fn brightness_never_controls_a_different_screen() {
     assert_eq!(brightness(&st, ctx).unwrap().level, 0.3);
 }
 
+#[test]
+fn the_way_a_day_is_shown_does_not_change_the_size() {
+    let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+    let mut st = State::new(Default::default(), look);
+    for h in [1440.0, 1080.0, 768.0] {
+        let ctx = Ctx { label: 0.0, apps: 10, monitor: 1, w: 1920.0, h };
+        let mut sizes = vec![];
+        for timeline in [false, true] {
+            st.cfg.home.timeline = timeline;
+            // Months of four, five and six weeks.
+            for day in [smooth_core::date::Date::new(2027, 2, 10), smooth_core::date::Date::new(2027, 4, 10), smooth_core::date::Date::new(2027, 5, 10)] {
+                st.day = day;
+                sizes.push(size(&st, ctx, Quick::Main));
+            }
+        }
+        assert!(sizes.iter().all(|s| *s == sizes[0] && s.1 <= h), "{sizes:?}");
+        st.cfg.home.timeline = false;
+        let grid = super::home::calendar_grid_height(&st, ctx);
+        st.cfg.home.timeline = true;
+        assert_eq!(grid > super::home::calendar_grid_height(&st, ctx), h > 800.0, "a low screen keeps to one week");
+    }
+}
+
 /// The least a panel with tiles and calendar needs: room for one thing on the day and the line to add.
-fn least_with_calendar(st: &State, without: f32) -> f32 {
-    without + 12.0 + super::home::calendar_grid_height(st) + 108.0
+fn least_with_calendar(st: &State, ctx: Ctx, without: f32) -> f32 {
+    without + 12.0 + super::home::calendar_grid_height(st, ctx) + 108.0
+}
+/// Is there room for a calendar with a grid this high, without anything else giving way?
+pub(super) fn fits_with_calendar(st: &State, ctx: Ctx, grid: f32) -> bool {
+    main_height(st, ctx) + 12.0 + grid + 108.0 <= ctx.h - 24.0
 }
 /// The quick settings without the calendar.
 fn main_height(st: &State, ctx: Ctx) -> f32 {
     let sliders = 1.0 + if brightness(st, ctx).is_some() { 1.0 } else { 0.0 };
-    let rows = if super::bar::tray_overflows(st, ctx) { tray(st).len().div_ceil(TRAY_COLS) as f32 } else { 0.0 };
+    let rows = if shows_background(st, ctx) { tray(st).len().div_ceil(TRAY_COLS) as f32 } else { 0.0 };
     PAD * 2.0 + tiles_height(st) + 12.0 + sliders * (SLIDER + PART) + SMALLS + if rows > 0.0 { 36.0 + rows * 42.0 } else { 0.0 } + 36.0
 }
 
-pub fn size(st: &State, sh: &Shared, ctx: Ctx, q: Quick) -> (f32, f32) {
+pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
     let h = match q {
         Quick::Main => {
             let without = main_height(st, ctx);
             if !st.cfg.home.calendar {
                 without
             } else {
-                let full = without + 12.0 + super::home::calendar_height(st, sh, W - 2.0 * PAD);
+                let full = without + 12.0 + super::home::CALENDAR_H;
                 // Too high for the screen: the tiles make room.
-                if full > ctx.h - 24.0 && least_with_calendar(st, without) > ctx.h - 24.0 {
-                    (full - SMALLS).min(least_with_calendar(st, without) - 1.0)
+                if full > ctx.h - 24.0 && least_with_calendar(st, ctx, without) > ctx.h - 24.0 {
+                    (full - SMALLS).min(least_with_calendar(st, ctx, without) - 1.0)
                 } else {
                     full
                 }
@@ -276,7 +311,7 @@ pub(super) fn in_start(ui: &mut Ui, mut a: Rect) {
 fn main(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
     // The same rule as in `size`, read back from the height it chose.
-    let tight = st.cfg.home.calendar && a.h + 2.0 * PAD < least_with_calendar(st, main_height(st, ui.ctx)) - 0.5;
+    let tight = st.cfg.home.calendar && a.h + 2.0 * PAD < least_with_calendar(st, ui.ctx, main_height(st, ui.ctx)) - 0.5;
     if st.cfg.home.calendar {
         // The calendar takes what is left, so the settings stay where they are however much the day holds.
         let below = main_height(st, ui.ctx) - 2.0 * PAD - if tight { SMALLS } else { 0.0 };
@@ -309,7 +344,7 @@ fn main(ui: &mut Ui, mut a: Rect) {
         shortcuts(ui, a.cut_top(SMALLS), 4);
     }
     let icons = tray(st);
-    if super::bar::tray_overflows(st, ui.ctx) {
+    if shows_background(st, ui.ctx) {
         let mut heading = a.cut_top(28.0).inset(4.0, 0.0);
         let label = tr("Pin icons");
         let width = ui.p.measure(label, 13.0, 600) + 40.0;

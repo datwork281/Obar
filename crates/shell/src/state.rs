@@ -98,6 +98,9 @@ pub enum Menu {
     Uninstall(String),
     File(String),
     Bar,
+    /// That of the bar, with what belongs to the clock or to sound and network first.
+    Clock,
+    Corner,
     /// What can be done with a window.
     Window(isize),
     Desktops,
@@ -329,7 +332,7 @@ pub enum Act {
     /// What the system says on the pill has been seen.
     WordDone,
     Day(Date),
-    Month,
+    Month(bool),
     EventSelect(Option<(i64, String)>),
     EventDelete(usize),
     Field(Field),
@@ -725,6 +728,8 @@ pub struct State {
     /// What Win+Space has come to while Win is still down.
     pub layout_choice: Option<isize>,
     pub tray: Vec<os::tray::Icon>,
+    /// Quick settings was opened with Win+B.
+    pub background_asked: bool,
 
     pub weather: Option<Weather>,
     /// When it was asked for, in local time.
@@ -752,7 +757,8 @@ pub struct State {
     // The interface itself.
     pub tab: Tab,
     pub day: Date,
-    pub month: bool,
+    /// The whole month in the calendar, or one week; `None` for what suits the way the day is shown.
+    pub month: Option<bool>,
     /// The pointer rests on the pill, which opens if there is a timer on it.
     pub island_open: bool,
     /// A song that has just started is shown until then.
@@ -985,7 +991,8 @@ impl State {
             timer: None,
             tab: Tab::Calendar,
             day: Date::of(now),
-            month: false,
+            month: None,
+            background_asked: false,
             island_open: false,
             song_until: None,
             job_until: None,

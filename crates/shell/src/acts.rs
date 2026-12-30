@@ -543,8 +543,8 @@ impl App {
                 self.st.selected_event = None;
                 self.dirty |= topic::VIEW;
             }
-            Act::Month => {
-                self.st.month ^= true;
+            Act::Month(on) => {
+                (self.st.month, self.st.selected_event) = (Some(on), None);
                 self.dirty |= topic::VIEW;
             }
             Act::EventSelect(ev) => {
@@ -882,9 +882,23 @@ impl App {
         };
         self.act(Act::Open(w), at);
     }
-    fn tray_icon(&mut self, i: usize, at: At, c: tray::Click) {
+    /// What we can do with a program in the background ourselves.
+    pub fn tray_own_menu(&self, t: &tray::Icon) -> Menu {
+        let pid = tray::owner_pid(t);
+        Menu::Tray((pid != 0 && !wins::is_shell(pid)).then_some(pid), t.pin_key.clone())
+    }
+    pub fn tray_icon(&mut self, i: usize, at: At, c: tray::Click) {
         // Keyboard users can have their pointer on an entirely different monitor.
         if let (Some(t), Some(screen)) = (self.st.tray.get(i).cloned(), self.screen(at.monitor)) {
+            if !t.answers() {
+                // Its program has not said how to tell it. What can be done without it: bring it forward, or our own menu.
+                let app = self.st.apps.iter().find(|a| !t.program.is_empty() && a.target.eq_ignore_ascii_case(&t.program)).map(|a| a.id.clone());
+                return match (c, app) {
+                    (tray::Click::Double | tray::Click::Middle, _) => {}
+                    (tray::Click::Left, Some(id)) => self.app(&id, at.monitor),
+                    _ => self.act(Act::Open(What::Menu(self.tray_own_menu(&t))), at),
+                };
+            }
             let point = |x: f32, y: f32| (screen.m.x + (x * screen.scale).round() as i32, screen.m.y + (y * screen.scale).round() as i32);
             let (x, y) = point(at.x, at.y);
             let ((left, top), (right, bottom)) = (point(at.from.x, at.from.y), point(at.from.right(), at.from.bottom()));

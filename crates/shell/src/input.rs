@@ -611,9 +611,7 @@ impl App {
                             (Act::None, _) if self.is_island(n, slot) => Act::Open(What::Menu(Menu::Bar)),
                             (Act::TrayMenu(i), _) if win::held(VK_SHIFT) => {
                                 let Some(icon) = self.st.tray.get(*i) else { return };
-                                let pid = smooth_platform::tray::owner_pid(icon);
-                                let end = (pid != 0 && !wins::is_shell(pid)).then_some(pid);
-                                Act::Open(What::Menu(Menu::Tray(end, icon.pin_key.clone())))
+                                Act::Open(What::Menu(self.tray_own_menu(icon)))
                             }
                             _ => spot.alt,
                         };
@@ -621,6 +619,7 @@ impl App {
                     }
                     Button::Middle => match spot.act {
                         Act::App(id) => self.act(Act::NewWindow(id), at),
+                        Act::Tray(i) => self.tray_icon(i, at, smooth_platform::tray::Click::Middle),
                         Act::Button(w) => {
                             if let Some(id) = self.st.owner.get(&w).cloned() {
                                 self.act(Act::NewWindow(id), at)
@@ -1671,6 +1670,7 @@ impl App {
                 self.use_layout();
             }
             Key::Tray => {
+                self.st.background_asked = true;
                 self.open(What::Quick(Quick::Main), Some(self.here()), None);
                 // The icons only have places once Quick settings has been painted.
                 self.focus_tray = true;

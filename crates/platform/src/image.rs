@@ -197,7 +197,9 @@ pub fn from_hicon(icon: HICON) -> Option<Pixels> {
         let mask = from_hbitmap(i.hbmMask);
         let _ = DeleteObject(i.hbmColor.into());
         let _ = DeleteObject(i.hbmMask.into());
-        let mut p = color?;
+        let Some(mut p) = color else {
+            return mask.and_then(two_colours);
+        };
         if p.bgra.as_chunks::<4>().0.iter().all(|q| q[3] == 0) {
             // An old icon without alpha: the mask says what is transparent.
             let m = mask?;
@@ -208,6 +210,21 @@ pub fn from_hicon(icon: HICON) -> Option<Pixels> {
         premultiply(&mut p);
         Some(p)
     }
+}
+/// An icon of only two colours has both its masks in one picture: what shows through above, black or white below.
+fn two_colours(m: Pixels) -> Option<Pixels> {
+    let (h, half) = (m.h / 2, m.bgra.len() / 2);
+    if h == 0 || m.h % 2 != 0 {
+        return None;
+    }
+    let (through, white) = (m.bgra[..half].as_chunks::<4>().0, m.bgra[half..].as_chunks::<4>().0);
+    let bgra = through.iter().zip(white).flat_map(|(t, w)| match (t[0] != 0, w[0] != 0) {
+        (true, false) => [0; 4],
+        // White, or the opposite of what is behind, which nobody can draw any more.
+        (_, true) => [255; 4],
+        (false, false) => [0, 0, 0, 255],
+    });
+    Some(Pixels { w: m.w, h, bgra: bgra.collect() })
 }
 /// Trim transparent margins, so icons from different sources end up the same size.
 pub fn trim(p: Pixels) -> Pixels {

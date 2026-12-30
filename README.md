@@ -138,7 +138,7 @@ Bấm vào Island để mở bảng chính, hoặc nhà hát khi đang có nhạ
 | Phím | Việc |
 |---|---|
 | <kbd>Win</kbd> | Start và tìm kiếm |
-| <kbd>Win</kbd>+<kbd>1</kbd>…<kbd>9</kbd> | Mở hoặc chuyển tới ứng dụng trên thanh |
+| <kbd>Win</kbd>+<kbd>1</kbd>…<kbd>9</kbd>, <kbd>0</kbd> | Mở hoặc chuyển tới ứng dụng trên thanh |
 | <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd>…<kbd>9</kbd> | Mở cửa sổ mới của ứng dụng đó |
 | <kbd>Win</kbd>+<kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>9</kbd> | Chuyển qua các cửa sổ của ứng dụng đó |
 | <kbd>Win</kbd>+<kbd>Alt</kbd>+<kbd>1</kbd>…<kbd>9</kbd> | Menu của ứng dụng đó |

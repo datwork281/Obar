@@ -441,6 +441,17 @@ pub fn process_path(pid: u32) -> Option<String> {
         Some(String::from_utf16_lossy(&b[..n as usize]))
     }
 }
+/// When a process began. With its number that names it for good.
+pub fn process_born(pid: u32) -> Option<u64> {
+    unsafe {
+        let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let (mut a, mut b, mut k, mut u) = Default::default();
+        let r = GetProcessTimes(p, &mut a, &mut b, &mut k, &mut u);
+        let _ = CloseHandle(p);
+        r.ok()?;
+        Some((a.dwHighDateTime as u64) << 32 | a.dwLowDateTime as u64)
+    }
+}
 /// SHA-256 in small hexadecimal letters; empty if Windows cannot say.
 pub fn sha256(b: &[u8]) -> String {
     use windows::Win32::Security::Cryptography::*;

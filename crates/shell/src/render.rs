@@ -107,7 +107,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Home
         }
         "month" => {
-            st.month = true;
+            st.month = Some(true);
             st.tab = Tab::Calendar;
             st.cfg.general.calendar = smooth_core::config::Calendar::Dual;
             st.cfg.home.timeline = false;
@@ -242,6 +242,17 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         }
         "carried" => What::Carried(61),
         "quick" => What::Quick(Quick::Main),
+        "quick-month" => {
+            st.selected_event = None;
+            What::Quick(Quick::Main)
+        }
+        "quick-timeline" => {
+            st.selected_event = None;
+            st.cfg.home.timeline = true;
+            What::Quick(Quick::Main)
+        }
+        "menu-clock" => What::Menu(Menu::Clock),
+        "menu-corner" => What::Menu(Menu::Corner),
         "pill-mine" => {
             (st.code, st.timer, st.toast, st.track) = (None, None, None, None);
             let my = &mut st.cfg.island;
@@ -416,7 +427,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                     st.code = None;
                     return Some(vec![]);
                 }
-                "tray-quick" => What::Quick(Quick::Main),
+                "tray-quick" => {
+                    (st.background_asked, st.selected_event) = (true, None);
+                    What::Quick(Quick::Main)
+                }
                 _ => What::Quick(Quick::Tray),
             }
         }
@@ -558,7 +572,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                         let d = os::drives::Drive { letter: 'E', label: "KINGSTON".into(), free: 41_200_000_000, ejects: true };
                         let who = st.owner.iter().next().map(|(h, a)| (*h, a.clone())).unwrap_or_default();
                         st.mic = os::audio::Mic { there: true, off: mode == "mic-off" };
-                        st.in_use = os::privacy::InUse { microphone: vec![who.1.clone()], camera: vec![who.1.clone()] };
+                        st.in_use = os::privacy::InUse { microphone: vec![who.1.clone()], camera: vec![who.1.clone()], location: vec![who.1.clone()] };
                         let said = match mode {
                             "mic" | "mic-off" => Said::Mic(Some(who.1)),
                             "camera" => Said::Camera(who.1),

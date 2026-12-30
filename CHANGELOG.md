@@ -3,6 +3,13 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Obar: what they will notice, in plain words.
 
+## 0.2.1
+- Every app in the background is there again. Some do not send their icon a second time when Obar starts after them, such as NVIDIA, Creative Cloud and the Riot Client. Obar now asks Windows for them and remembers them.
+- Apps without an icon of their own in the background show that of the program, and without a description its name.
+- Win+B always shows all apps in the background.
+- The calendar above the quick settings keeps its size. The list shows the whole month, the timeline one week and more of the day. What does not fit in the list is counted, and a click shows it.
+- As on the Windows taskbar: Win+0 is the tenth app, a middle click reaches apps in the background, and a right click on the clock or on the sound and network icons leads to their settings. Point at them to see the full date, the network and the volume. A sign shows when an app uses your location.
+
 ## 0.2.0
 - A click on a notification opens the right conversation, also in Discord and many other apps.
 - Notifications no longer push each other away. They take turns on the island, and several from one person become one with a number. The list keeps those of one sender together.

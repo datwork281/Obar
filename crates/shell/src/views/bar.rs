@@ -435,7 +435,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
         Island::Status => {
             f.gap(6.0);
-            let chunk = |f: &mut Flow, label: &str, detail: String, act: Act, draw: &mut dyn FnMut(&mut Flow)| {
+            let chunk = |f: &mut Flow, label: &str, detail: String, act: Act, menu: Menu, draw: &mut dyn FnMut(&mut Flow)| {
                 let from = f.x;
                 // The clickable area goes under what is drawn, so reserve it first.
                 f.gap(9.0);
@@ -444,12 +444,13 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 let r = rect(from, 4.0, f.x - from, f.h - 8.0);
                 if let Some(ui) = &mut f.ui {
                     let s = ui.spot(r, label, 16.0, act);
-                    s.alt = Act::Open(What::Menu(Menu::Bar));
+                    s.alt = Act::Open(What::Menu(menu));
+                    s.tip = Some(if detail.is_empty() { label.to_owned() } else { detail.clone() });
                     s.detail = detail;
                 }
             };
             if let Some(w) = &st.weather {
-                chunk(f, tr("Weather"), degrees(st, w.temp), Act::Toggle(What::Weather), &mut |f| {
+                chunk(f, tr("Weather"), degrees(st, w.temp), Act::Toggle(What::Weather), Menu::Bar, &mut |f| {
                     f.text(sky_glyph(w.sky, w.day), 14.0, 400, c.text);
                     f.gap(5.0);
                     f.text(&degrees(st, w.temp), 13.0, 600, c.text);
@@ -458,17 +459,25 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             // With only one there is nothing to tell.
             let active_kb = st.layout_choice.unwrap_or(st.keyboard);
             if let Some(k) = st.keyboards.iter().find(|k| k.id == active_kb).filter(|_| st.cfg.bar.language && st.keyboards.len() > 1) {
-                chunk(f, tr("Keyboard language"), k.name.clone(), Act::Open(What::Menu(Menu::Keyboard)), &mut |f| f.text(&k.short, 12.5, 600, c.text));
+                chunk(f, tr("Keyboard language"), k.name.clone(), Act::Open(What::Menu(Menu::Keyboard)), Menu::Bar, &mut |f| f.text(&k.short, 12.5, 600, c.text));
             }
             if st.mic.off || !st.in_use.microphone.is_empty() {
                 let (glyph, col, says) = if st.mic.off { (g::MIC_OFF, c.bad, tr("Turn the microphone on")) } else { (g::MIC, c.warn, tr("Turn the microphone off")) };
                 let who = st.in_use.microphone.first().map_or(String::new(), |a| tr("{} is listening").replace("{}", &st.program(a)));
-                chunk(f, says, who, Act::MicOff(!st.mic.off), &mut |f| f.icon(glyph, 14.0, col));
+                chunk(f, says, who, Act::MicOff(!st.mic.off), Menu::Bar, &mut |f| f.icon(glyph, 14.0, col));
             }
             let now = format!("{}, {}", if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name }, percent(st.sound.volume));
-            chunk(f, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
+            let now = match st.in_use.location.first() {
+                Some(a) => format!("{now} · {}", tr("{} is using the location").replace("{}", &st.program(a))),
+                None => now,
+            };
+            chunk(f, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), Menu::Corner, &mut |f| {
                 if !st.in_use.camera.is_empty() {
                     f.icon(g::CAMERA, 13.0, c.good);
+                    f.gap(7.0);
+                }
+                if !st.in_use.location.is_empty() {
+                    f.icon(g::PLACE, 13.0, c.dim);
                     f.gap(7.0);
                 }
                 f.icon(net_glyph(st), 15.0, if st.net.online { c.text } else { c.dim });
@@ -517,7 +526,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now))
             };
             let date_label = if jalali { smooth_core::i18n::jalali_short_date(day) } else { format!("{} {}", weekday_short(day.weekday()), day.d) };
-            chunk(f, tr("Calendar"), now, Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
+            chunk(f, tr("Calendar"), now, Act::Toggle(What::Quick(Quick::Main)), Menu::Clock, &mut |f| {
                 f.text(&date_label, 13.0, 400, c.dim);
                 f.gap(7.0);
                 f.time(&st.clock(minutes(st.now)), 13.5, c.text);

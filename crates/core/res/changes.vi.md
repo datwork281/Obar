@@ -1,3 +1,10 @@
+## 0.2.1
+- Hiện đủ ứng dụng chạy nền. Vài ứng dụng như NVIDIA, Creative Cloud, Riot Client không gửi lại biểu tượng khi Obar mở sau chúng. Nay Obar hỏi Windows để lấy và ghi nhớ.
+- Ứng dụng chạy nền không có biểu tượng riêng thì dùng hình của chương trình, không có mô tả thì hiện tên.
+- Win+B luôn hiện đủ ứng dụng chạy nền.
+- Lịch trên bảng cài đặt nhanh giữ nguyên cỡ. "Danh sách" hiện cả tháng; "Dòng thời gian" hiện một tuần và nhiều giờ trong ngày hơn. Việc nào không đủ chỗ thì có dòng cho biết còn bao nhiêu, bấm vào để xem.
+- Như thanh tác vụ Windows: Win+0 mở ứng dụng thứ mười, bấm chuột giữa vào ứng dụng chạy nền, bấm chuột phải vào đồng hồ hay biểu tượng âm thanh và mạng để tới cài đặt của chúng. Rê chuột vào để xem ngày đầy đủ, tên mạng và âm lượng. Có dấu báo khi ứng dụng dùng vị trí của bạn.
+
 ## 0.2.0
 - Bấm vào thông báo thì ứng dụng mở đúng cuộc chat, kể cả Discord và nhiều ứng dụng khác.
 - Thông báo không còn đè nhau: tin tới cùng lúc thì lần lượt hiện trên Island, nhiều tin của một người gom thành một kèm số đếm. Trong danh sách, tin của cùng một người đứng chung.
