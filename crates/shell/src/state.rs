@@ -309,6 +309,14 @@ pub enum Act {
     /// Open the field to answer a message.
     NoteReply(u32),
     NoteSelect(Option<u32>),
+    /// Show all of this sender, or only the last.
+    NoteSender(String),
+    /// Away with what the pill shows, all that sender said.
+    ToastDismiss,
+    /// The list of notifications.
+    Notes,
+    /// Remind of it again in a few minutes.
+    Snooze(u32),
     NoteDismiss(u32),
     NotesClear,
     CopyCode,
@@ -451,6 +459,26 @@ pub struct Toast {
     pub until: Instant,
     /// Where a click leads.
     pub to: To,
+    pub since: Instant,
+    /// All that this sender has said meanwhile; the one shown is the last.
+    pub ids: Vec<u32>,
+    pub who: String,
+}
+impl Toast {
+    pub fn new(note: os::notify::Note, secs: u64, to: To) -> Toast {
+        let since = Instant::now();
+        Toast { ids: vec![note.id], who: String::new(), until: since + Duration::from_secs(secs), since, note, to }
+    }
+}
+/// An appointment to be reminded of.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Plan {
+    pub title: String,
+    pub start: i64,
+    pub place: String,
+    pub link: String,
+    /// Written here by the user, so it is said whatever else is quiet.
+    pub own: bool,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum To {
@@ -459,6 +487,8 @@ pub enum To {
     Alerts,
     Update,
     Home,
+    /// The list of notifications.
+    Notes,
 }
 
 /// A message that is being answered.
@@ -579,6 +609,7 @@ pub struct Undo {
     pub stash: Vec<smooth_core::stash::StashItem>,
     pub notes: Vec<os::notify::Note>,
     pub drawn: Vec<(u32, Drawing)>,
+    pub reminders: Vec<(os::notify::Note, Plan)>,
     /// The settings before a page of them was put back.
     pub cfg: Option<Box<Config>>,
 }
@@ -675,6 +706,10 @@ pub struct State {
     pub notes_denied: bool,
     /// Currently expanded notification id in the Notifications panel.
     pub selected_note: Option<u32>,
+    /// The sender whose notifications are all shown in the list.
+    pub open_sender: Option<String>,
+    /// Reminders that were said; they stand in the list until they are seen to.
+    pub reminders: Vec<(os::notify::Note, Plan)>,
     pub toast: Option<Toast>,
     pub answer: Option<Answer>,
     /// Notifications that programs have drawn themselves, by the number of the note made of each.
@@ -914,6 +949,8 @@ impl State {
             notes: vec![],
             notes_denied: false,
             selected_note: None,
+            open_sender: None,
+            reminders: vec![],
             toast: None,
             answer: None,
             drawn: Default::default(),
@@ -1054,6 +1091,17 @@ impl State {
         let under = |a: &str| id.strip_prefix(a).is_some_and(|r| r.starts_with('.'));
         let app = self.apps.iter().find(|a| a.id == *id).or_else(|| self.apps.iter().filter(|a| under(&a.id)).max_by_key(|a| a.id.len()));
         app.or_else(|| self.apps.iter().find(|a| !name.is_empty() && a.name == *name)).map_or(id, |a| &a.id).clone()
+    }
+    /// Those with the same are from the same person, group or program.
+    pub fn who(&self, n: &os::notify::Note) -> String {
+        if n.id >= crate::app::REMIND_FROM && n.id < crate::app::DRAWN_FROM {
+            return format!("reminder {}", n.id);
+        }
+        format!("{}\n{}", if n.aumid.is_empty() { &n.app } else { &n.aumid }, n.title)
+    }
+    pub fn note_rows(&self) -> Vec<smooth_core::alerts::Row> {
+        let who: Vec<String> = self.notes.iter().map(|n| self.who(n)).collect();
+        smooth_core::alerts::rows(&who, self.open_sender.as_deref())
     }
     pub fn app_name(&self, id: &str) -> String {
         if let Some(a) = self.app(id) {

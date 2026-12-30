@@ -1,6 +1,6 @@
 # Tiến độ
 
-## 0.2.0 (29-12-2026), chưa phát hành
+## 0.2.0 (30-12-2026)
 Gộp cả việc đã định cho 0.1.1. Hàng "Đã ghim" trong Start: lúc đầu người dùng không muốn, sau đó đổi ý và yêu cầu thêm. Không lấy code của Smooth, chỉ đọc ghi chú phát hành.
 
 **Đã làm**
@@ -11,6 +11,8 @@ Gộp cả việc đã định cho 0.1.1. Hàng "Đã ghim" trong Start: lúc đ
 - Cài đặt nhanh: ô "Mạng" chỉ khi cắm dây hoặc máy không có Wi-Fi; bấm thiết bị âm thanh Bluetooth để nối hoặc ngắt; đèn ngủ bật tắt tại chỗ, không được thì mở cài đặt Windows; âm lượng từng ứng dụng ở một chỗ.
 - Bảng cài đặt nhanh: lịch lên trên, cài đặt xuống dưới. Lịch co giãn theo số việc, các nút đứng yên.
 - Island báo thay cho hệ thống (`Pill::Word`, `app/system.rs`, `views/system.rs`, `core/watch.rs`): micrô và camera, ổ USB (`platform/drives.rs`), ứng dụng không phản hồi. Bấm biểu tượng micrô ở góc cũng tắt bật. Obar bị tắt ngang thì micrô vẫn giữ trạng thái tắt, lần mở sau có dấu báo.
+- Thông báo xếp hàng trên Island (`alerts::Line`), gom theo người gửi cả trên Island lẫn trong danh sách, tóm tắt tin lỡ khi hết yên lặng. Nhắc lịch nằm trong danh sách, có nút "5 phút nữa"; lịch tự ghi được nhắc cả khi yên lặng. Nhắc lại chỉ nhớ trong bộ nhớ: tắt Obar trước 5 phút thì mất.
+- Quy trình phát hành tự tạo bộ cài và gói mã nguồn, không phải tải lên bằng tay.
 - Bỏ cửa sổ "bóng" (`Ghost`) của Windows khỏi thanh khi ứng dụng treo.
 - Bấm thông báo: gọi đúng chương trình gửi (`reply::click`), không được thì đưa cửa sổ lên như trước.
 - Bảng tạm: `stash.bin` và ảnh khóa bằng DPAPI (`platform/vault.rs`); bỏ qua chữ giống mật khẩu, khóa (`core/secrets.rs`), có công tắc. Danh sách cũ được chuyển sang khi mở. Quay về 0.1.0 thì bản cũ không đọc được danh sách đã khóa.
@@ -22,7 +24,8 @@ Gộp cả việc đã định cho 0.1.1. Hàng "Đã ghim" trong Start: lúc đ
 **Đã kiểm**
 - Micrô thật của máy này: tắt, bật, trả về như cũ (test `silences_and_gives_back`, chạy tay). Desktop ẩn: một chương trình treo thật được báo, sống lại thì Island rút, bấm một lần chỉ hỏi, hai lần mới đóng.
 - Desktop ẩn, Island ở trên đỉnh: bấm chữ cái, cuộn, bấm lại chữ đó, ghim 4 ứng dụng, kéo đổi chỗ, tạo thư mục, bỏ khỏi thư mục, xóa thư mục, bỏ ghim.
-- 417 test qua, 19 bị bỏ qua. Clippy và fmt sạch. Bộ cài tạo được.
+- Desktop ẩn, đang bật Không làm phiền: hai lịch tự ghi lần lượt được nhắc, không đè nhau, bấm "5 phút nữa" thì lời nhắc kia tới lượt.
+- 422 test qua, 19 bị bỏ qua. Clippy và fmt sạch. Bộ cài tạo được.
 - Desktop ẩn, dữ liệu riêng: `obar.exe` 0.1.0 đã phát hành trao tay cho 0.2.0, không quay lui; bảng tạm mẫu (chữ, ảnh, một mục hỏng) được khóa, tệp cũ mất; "Mỹ Tho, Tiền Giang" thành "Đồng Tháp", tọa độ giữ nguyên.
 - Desktop ẩn: gọi và cất Island, xóa và hoàn tác, về mặc định.
 - Hỏi thông báo liên tục 10 giây: Windows trên máy này không ghi ổ đĩa. Chốt chặn cho máy bị lỗi thì chưa thấy chạy thật.
@@ -31,6 +34,7 @@ Gộp cả việc đã định cho 0.1.1. Hàng "Đã ghim" trong Start: lúc đ
 
 **Chưa kiểm**
 - Kéo ghim bằng chuột thật; Start mọc ra từ Island khi Island ở cạnh dưới. Khi Island ở trên đỉnh, thư mục mở ra thay chỗ Start nên không kéo ứng dụng ra ngoài được, phải dùng menu "Bỏ khỏi thư mục".
+- Nhiều tin nhắn thật tới cùng lúc, tóm tắt tin lỡ sau khi tắt Không làm phiền, lời nhắc quay lại sau 5 phút: mới có test phần quyết định và xem hình.
 - Cắm và tháo ổ USB thật (máy lúc thử không cắm ổ nào), báo micrô và camera khi gọi thật, cắm tai nghe lúc micrô đang tắt.
 - Bật tắt đèn ngủ, nối Bluetooth, bấm thông báo Discord thật, kéo ảnh đã khóa sang ứng dụng khác.
 - Wi-Fi tên có dấu và khóa 64 ký tự, Ngủ trên máy Modern Standby (máy này dùng S3), nhiều màn hình.

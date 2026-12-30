@@ -1,6 +1,18 @@
 //! What programs and the calendar have to say, and answering them.
 use super::*;
-use smooth_core::alerts::{self, Soon};
+use smooth_core::alerts::{self, Bundle, Soon};
+
+/// How long something stays at least when others wait.
+const SHORT: Duration = Duration::from_millis(3000);
+const SNOOZE: Duration = Duration::from_secs(5 * 60);
+
+/// Something for the pill that has not been shown yet.
+pub struct Pending {
+    note: notify::Note,
+    to: To,
+    /// Also when it is quiet.
+    always: bool,
+}
 
 impl App {
     pub(super) fn notes(&mut self, e: notify::Event) {
@@ -23,11 +35,16 @@ impl App {
                     self.st.notes.retain(|n| !u.notes.iter().any(|x| x.id == n.id));
                 }
                 self.st.notes.extend(self.st.drawn.values().map(|d| d.note.clone()));
+                self.st.notes.extend(self.st.reminders.iter().map(|r| r.0.clone()));
                 self.st.notes.sort_by_key(|n| std::cmp::Reverse(n.at));
                 // Pictures of people go when their messages do.
                 let notes = &self.st.notes;
                 self.st.icons.borrow_mut().retain(|k, _| k.strip_prefix(FACE).is_none_or(|p| notes.iter().any(|n| n.face.as_ref().is_some_and(|f| f.path == p))));
                 let fresh: Vec<_> = self.st.notes.iter().filter(|n| new.contains(&n.id) && !self.st.cfg.alerts.muted.contains(&n.aumid)).cloned().collect();
+                // What was read on the phone or in the program itself is no news any more.
+                let there = |id: u32| id == 0 || self.st.notes.iter().any(|n| n.id == id);
+                self.line.keep(there);
+                self.lost.retain(|l| there(l.0));
                 for n in fresh.into_iter().rev() {
                     self.toast(n);
                 }
@@ -125,7 +142,6 @@ impl App {
         if again || self.told_by_shot(&n.aumid) {
             return;
         }
-        let secs = Duration::from_secs(self.st.cfg.alerts.seconds as u64);
         if self.st.cfg.alerts.codes {
             if let Some(d) = smooth_core::codes::find(&format!("{}\n{}", n.title, n.body)) {
                 let from = if n.title.is_empty() { n.app.clone() } else { n.title.clone() };
@@ -135,23 +151,106 @@ impl App {
                 return;
             }
         }
-        if self.st.cfg.alerts.in_pill && !self.quiet() {
-            // Behind an answer that is being written nobody would see it, so it waits.
-            if self.panel() == Some(&What::Reply) && self.st.answer.as_ref().is_some_and(|a| a.note.id != n.id) {
-                self.held = Some(n);
-                return;
-            }
-            self.st.toast = Some(Toast { note: n, until: Instant::now() + secs, to: To::Sender });
-            self.dirty |= topic::NOTES;
+        if self.st.cfg.alerts.in_pill {
+            self.tell(n, To::Sender, false);
         }
     }
-    /// Say what came while an answer was being written.
-    pub(super) fn say_held(&mut self) {
-        if self.panel() != Some(&What::Reply) {
-            if let Some(n) = self.held.take() {
-                self.said = Default::default();
-                self.toast(n);
+    /// Show it, or let it wait for those before it. `always`: also when it is quiet, and before the others.
+    fn tell(&mut self, n: notify::Note, to: To, always: bool) {
+        if self.quiet() && !always {
+            return self.missed_one(n.id, n.app);
+        }
+        let (now, secs) = (Instant::now(), Duration::from_secs(self.st.cfg.alerts.seconds as u64));
+        let (id, who) = (n.id, self.st.who(&n));
+        // Behind an answer that is being written nobody would see it.
+        let answering = self.panel() == Some(&What::Reply);
+        let crowd = !self.line.is_empty();
+        if let Some(t) = self.st.toast.as_mut().filter(|t| t.until > now) {
+            if t.who == who && !answering {
+                t.ids.push(id);
+                (t.note, t.to) = (n, to);
+                // Somebody who writes without end does not keep the others waiting.
+                t.until = if crowd { (now + secs).min(t.since + 2 * secs).max(t.until) } else { now + secs };
+                self.dirty |= topic::NOTES;
+                return;
             }
+            // Long enough to be read, now that others wait. A reminder keeps its time.
+            if !self.st.reminders.iter().any(|r| r.0.id == t.note.id) {
+                t.until = t.until.min(now.max(t.since + SHORT));
+            }
+            self.dirty |= topic::PILL;
+        } else if !answering {
+            return self.show_toast(Bundle { who, last: Pending { note: n, to, always }, ids: vec![id] });
+        }
+        let app = n.app.clone();
+        let p = Pending { note: n, to, always };
+        if always {
+            self.line.first(Bundle { who, last: p, ids: vec![id] });
+        } else if !self.line.push(who, id, p) {
+            self.missed_one(id, app);
+        }
+    }
+    /// Only what stands in the list can be looked up later.
+    fn missed_one(&mut self, id: u32, app: String) {
+        if id != 0 {
+            self.lost.push((id, app));
+        }
+    }
+    /// They were deleted, so they need not be shown any more.
+    pub fn unline(&mut self, which: impl Fn(u32) -> bool) {
+        self.line.keep(|id| !which(id));
+        self.lost.retain(|l| !which(l.0));
+    }
+    fn show_toast(&mut self, b: Bundle<Pending>) {
+        let Bundle { who, last: Pending { note, to, always }, ids } = b;
+        let secs = (self.st.cfg.alerts.seconds as u64).max(if always { 10 } else { 0 });
+        self.st.toast = Some(Toast { who, ids, ..Toast::new(note, secs, to) });
+        self.dirty |= topic::NOTES | topic::PILL;
+    }
+    /// What the pill showed has been seen: the next one, or in the end how many were missed.
+    pub fn next_toast(&mut self) {
+        self.st.toast = None;
+        self.dirty |= topic::NOTES | topic::PILL;
+        if self.panel() == Some(&What::Reply) {
+            return;
+        }
+        while let Some(b) = self.line.pop() {
+            if b.last.always || !self.quiet() {
+                return self.show_toast(b);
+            }
+            self.lost.extend(b.ids.into_iter().map(|id| (id, b.last.note.app.clone())));
+        }
+        if self.quiet() || self.lost.is_empty() {
+            return;
+        }
+        let there: Vec<(u32, String)> = std::mem::take(&mut self.lost).into_iter().filter(|l| self.st.notes.iter().any(|n| n.id == l.0)).collect();
+        if let [(id, _)] = there[..] {
+            if let Some(n) = self.st.notes.iter().find(|n| n.id == id).cloned() {
+                self.tell(n, To::Sender, false);
+            }
+        } else if there.len() > 1 {
+            let by = alerts::tally(&there.iter().map(|l| l.1.clone()).collect::<Vec<_>>());
+            let mut body = by.iter().take(3).map(|(app, n)| format!("{app} {n}")).collect::<Vec<_>>().join(", ");
+            if by.len() > 3 {
+                body += ", …";
+            }
+            self.say(&tr("{} you missed").replace("{}", &there.len().to_string()), &body);
+            if let Some(t) = &mut self.st.toast {
+                t.to = To::Notes;
+                t.until += Duration::from_secs(4);
+            }
+        }
+    }
+    /// Nothing is on the pill, but somebody waits: it has become quiet no longer, or an answer has been written.
+    pub(super) fn toast_waits(&mut self) {
+        let now = Instant::now();
+        // Whoever looks at the list misses nothing.
+        if self.panel() == Some(&What::Widget(Island::Notifications)) || self.panel() == Some(&What::Home) && self.st.tab == Tab::Notes {
+            self.lost.clear();
+        }
+        let waits = !self.line.is_empty() || !self.lost.is_empty() && !self.quiet();
+        if waits && self.panel() != Some(&What::Reply) && self.st.toast.as_ref().is_none_or(|t| t.until <= now) {
+            self.next_toast();
         }
     }
     /// Pointed at, a message can be answered on the spot.
@@ -185,7 +284,7 @@ impl App {
         let (app, back) = (a.note.app.clone(), a.back.take());
         self.st.answer = None;
         self.st.drafts.remove(&Field::Reply);
-        let waiting = self.held.as_ref().is_some_and(|n| n.id != id);
+        let waiting = !self.line.is_empty();
         self.dismiss(id);
         if self.panel() == Some(&What::Reply) {
             match back {
@@ -219,52 +318,100 @@ impl App {
             reply: None,
             launch: None,
         };
-        self.st.toast = Some(Toast { note: n, until: Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64), to: To::Sender });
+        // Whoever was speaking goes on afterwards.
+        let cut = |t: &Toast| t.note.id != 0 && t.until > Instant::now() && t.since.elapsed() < SHORT;
+        if let Some(t) = self.st.toast.take().filter(cut) {
+            self.line.first(Bundle { who: t.who, ids: t.ids, last: Pending { note: t.note, to: t.to, always: true } });
+        }
+        self.st.toast = Some(Toast::new(n, self.st.cfg.alerts.seconds as u64, To::Sender));
         crate::uia::announce(self, &format!("{title} {body}"));
         self.dirty |= topic::NOTES;
     }
     pub(super) fn check_event_alerts(&mut self) {
-        if !self.st.cfg.home.event_alerts || self.quiet() {
+        let now = self.st.now;
+        let before = self.checked.replace(now).unwrap_or(now);
+        if !self.st.cfg.home.event_alerts {
             return;
         }
-        let now = self.st.now;
         self.alerted_events.retain(|(_, start, _)| *start >= now - 86_400);
-        let candidates: Vec<(String, i64, String, String)> = self
+        let theirs = self
             .st
             .events
             .iter()
             .filter(|e| !e.all_day)
-            .map(|e| (e.title.clone(), e.start, e.place.clone(), e.link.clone()))
-            .chain(self.st.own.iter().filter(|e| smooth_core::date::minutes(e.start) > 0).map(|e| (e.title.clone(), e.start, String::new(), String::new())))
-            .collect();
-        for (title, start, place, link) in candidates {
-            let Some(when) = alerts::soon(start, now) else { continue };
-            let label = match when {
-                Soon::Now => tr("Starting now").to_string(),
-                Soon::In(m) => format!("{} {m} min", tr("Starts in")),
-            };
-            if self.alerted_events.insert((title.clone(), start, when == Soon::Now)) {
-                let body = if place.is_empty() { label } else { format!("{label} · {place}") };
-                let has_link = !link.is_empty();
-                let n = notify::Note {
-                    id: 0,
-                    app: tr("Calendar").into(),
-                    aumid: String::new(),
-                    title: title.clone(),
-                    body: body.clone(),
-                    at: util::now(),
-                    face: None,
-                    picture: None,
-                    actions: vec![],
-                    link: has_link.then_some(link),
-                    reply: None,
-                    launch: None,
-                };
-                self.st.toast = Some(Toast { note: n, until: Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds.max(8) as u64), to: if has_link { To::Sender } else { To::Home } });
-                crate::uia::announce(self, &format!("{title} {body}"));
-                self.dirty |= topic::NOTES | topic::PILL;
-                break;
+            .filter_map(|e| Some((alerts::soon(e.start, now)?, Plan { title: e.title.clone(), start: e.start, place: e.place.clone(), link: e.link.clone(), own: false })));
+        let ours = self.st.own.iter().filter(|e| smooth_core::date::minutes(e.start) > 0);
+        let ours = ours.filter_map(|e| Some((alerts::soon(e.start, now)?, Plan { title: e.title.clone(), start: e.start, place: String::new(), link: String::new(), own: true })));
+        let due: Vec<(Soon, Plan)> = theirs.chain(ours).collect();
+        for (when, plan) in due {
+            let new = self.alerted_events.insert((plan.title.clone(), plan.start, !matches!(when, Soon::In(_))));
+            // Late is only what began while the computer slept, not what was just written down or fetched.
+            if new && (!matches!(when, Soon::Ago(_)) || plan.start >= before) {
+                self.remind(plan);
             }
+        }
+    }
+    /// Say it now, and keep it in the list until it has been seen to.
+    fn remind(&mut self, plan: Plan) {
+        let when = match (plan.start - self.st.now, alerts::soon(plan.start, self.st.now)) {
+            (_, Some(Soon::Now)) => tr("Starting now").to_string(),
+            (_, Some(Soon::In(m))) => tr("Starts in {} min").replace("{}", &m.to_string()),
+            (left, _) if left > 0 => tr("Starts in {} min").replace("{}", &((left + 59) / 60).to_string()),
+            (left, _) => tr("Started {} min ago").replace("{}", &(-left / 60).to_string()),
+        };
+        // One place in the list for one appointment.
+        let old: Vec<u32> = self.st.reminders.iter().filter(|r| r.1 == plan).map(|r| r.0.id).collect();
+        old.into_iter().for_each(|id| self.forget_reminder(id));
+        self.reminded = self.reminded.wrapping_add(1) % (DRAWN_FROM - REMIND_FROM);
+        let n = notify::Note {
+            id: REMIND_FROM + self.reminded,
+            app: tr("Calendar").into(),
+            aumid: String::new(),
+            title: plan.title.clone(),
+            body: if plan.place.is_empty() { when } else { format!("{when} · {}", plan.place) },
+            at: util::now(),
+            face: None,
+            picture: None,
+            actions: vec![],
+            link: (!plan.link.is_empty()).then(|| plan.link.clone()),
+            reply: None,
+            launch: None,
+        };
+        let own = plan.own;
+        if own || !self.quiet() {
+            crate::uia::announce(self, &format!("{} {}", n.title, n.body));
+        }
+        self.st.notes.insert(0, n.clone());
+        self.st.reminders.push((n.clone(), plan));
+        while self.st.reminders.len() > 30 {
+            let oldest = self.st.reminders[0].0.id;
+            self.forget_reminder(oldest);
+        }
+        self.dirty |= topic::NOTES;
+        let to = if n.link.is_some() { To::Sender } else { To::Home };
+        self.tell(n, to, own);
+    }
+    pub fn forget_reminder(&mut self, id: u32) {
+        self.st.reminders.retain(|r| r.0.id != id);
+        self.st.notes.retain(|n| n.id != id);
+    }
+    pub fn snooze(&mut self, id: u32) {
+        let Some((_, plan)) = self.st.reminders.iter().find(|r| r.0.id == id).cloned() else { return };
+        self.dismiss(id);
+        self.snoozed.push((Instant::now() + SNOOZE, plan));
+        self.wake_snoozed();
+        self.dirty |= topic::NOTES;
+    }
+    /// Remind of those whose time has come, and wait for the next.
+    pub(super) fn wake_snoozed(&mut self) {
+        let now = Instant::now();
+        let (due, wait) = std::mem::take(&mut self.snoozed).into_iter().partition(|s: &(Instant, Plan)| s.0 <= now);
+        self.snoozed = wait;
+        let due: Vec<(Instant, Plan)> = due;
+        due.into_iter().for_each(|s| self.remind(s.1));
+        if let Some(t) = self.snoozed.iter().map(|s| s.0).min() {
+            self.cancel(Tick::Snooze);
+            self.at(Tick::Snooze, t);
         }
     }
 }

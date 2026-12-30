@@ -73,6 +73,8 @@ pub enum Tick {
     DrivesLate,
     /// Does every program still answer?
     Stuck,
+    /// A reminder that was put off is due.
+    Snooze,
     /// What was deleted is gone for good.
     Undo,
     /// Tell how Telegram can give its words instead of pictures.
@@ -281,7 +283,13 @@ pub struct App {
     /// The last notification shown, and when.
     said: smooth_core::alerts::Said,
     /// A message that came while another one was being answered.
-    held: Option<notify::Note>,
+    line: smooth_core::alerts::Line<notes::Pending>,
+    /// Came while it was quiet, or while too many others waited: number and app.
+    lost: Vec<(u32, String)>,
+    snoozed: Vec<(Instant, Plan)>,
+    /// How many reminders there were, and when the calendar was last looked at.
+    reminded: u32,
+    checked: Option<i64>,
     /// How many times in a row the screens could not be set up.
     failed: u32,
     /// The last answer about the weather.
@@ -326,6 +334,8 @@ pub struct App {
 
 /// Notes made of what programs have drawn have numbers from here on, far from those of Windows.
 pub const DRAWN_FROM: u32 = 0xE000_0000;
+/// Reminders of our own have numbers from here on.
+pub const REMIND_FROM: u32 = 0xD000_0000;
 /// Where their pictures are.
 const DRAWN: &str = "drawn";
 
@@ -437,7 +447,11 @@ impl App {
             listening: None,
             used: (String::new(), util::now()),
             said: Default::default(),
-            held: None,
+            line: Default::default(),
+            lost: vec![],
+            snoozed: vec![],
+            reminded: 0,
+            checked: None,
             failed: 0,
             kept: jobs::weather_kept(),
             missed: (0, 0),
@@ -707,6 +721,7 @@ impl App {
         } else {
             self.cancel(Tick::Stuck);
         }
+        self.toast_waits();
         // When does what the pill shows run out?
         let now = Instant::now();
         let ends = [
@@ -767,7 +782,7 @@ impl App {
             Tick::Pill => {
                 let now = Instant::now();
                 if self.st.toast.as_ref().is_some_and(|t| t.until <= now) {
-                    self.st.toast = None;
+                    self.next_toast();
                 }
                 if self.st.code.as_ref().is_some_and(|c| c.until <= now) {
                     self.st.code = None;
@@ -777,7 +792,6 @@ impl App {
                 }
                 self.shot_expires();
                 self.word_expires();
-                self.say_held();
                 self.dirty |= topic::PILL | topic::NOTES;
             }
             Tick::Paste => self.go_on_pasting(),
@@ -855,6 +869,7 @@ impl App {
             Tick::RevealPill => {}
             Tick::Undo => self.forget_undo(),
             Tick::Drives | Tick::DrivesLate => self.look_for_drives(),
+            Tick::Snooze => self.wake_snoozed(),
             Tick::Stuck => {
                 self.look_for_stuck();
                 // Nothing else may change for a long time, so it does not wait for the next repaint.
@@ -2116,7 +2131,7 @@ impl App {
         self.shown.tip = None;
         let Some(p) = self.shown.panel.take() else { return };
         if p.what == What::Reply {
-            self.say_held();
+            self.toast_waits();
         }
         if p.what == What::Switcher {
             self.clear_switch();
@@ -2556,6 +2571,9 @@ impl App {
         if now.reads_notifications() != self.to.notes.is_some() {
             self.to.notes = now.reads_notifications().then(|| notify::start(self.link.post(Msg::Notes)));
             self.st.notes.clear();
+            self.st.reminders.clear();
+            self.line.clear();
+            self.lost.clear();
             while let Some(k) = self.st.drawn.keys().next().copied() {
                 self.forget_drawn(k);
             }

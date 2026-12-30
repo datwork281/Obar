@@ -273,6 +273,14 @@ posts to Explorer's taskbar what Win+D does.
 A press ends it before anything else happens. Every other way out (a key, a window that closes, a panel that leaves) is found when
 the loop settles, which asks only while a window is being shown. The guard ends it for a program that died in the middle.
 
+## Notifications in line
+
+The pill shows one notification at a time. Others wait in `alerts::Line`, one place for each sender, at most four senders; what is on the pill then
+stays three seconds instead of its full time. What comes while it is quiet, or finds the line full, goes to `App::lost` and is told as one number at the
+end, unless it has been read or deleted by then. Everything stands in the list meanwhile. Reminders are ours, with numbers from `REMIND_FROM`, and go into
+the same list. Own appointments pass do not disturb and go to the front of the line; those of a calendar from the network do not. A reminder that was put
+off is only in memory.
+
 ## Notification-area icons
 
 Programs send their icons to the window of class `Shell_TrayWnd`. Smooth has one of the same name in front of Explorer's, reads each request, and

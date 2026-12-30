@@ -6,6 +6,7 @@ use crate::state::*;
 use crate::surface::{Poke, STEP};
 use crate::views::topic;
 use crate::win;
+use smooth_core::config::Island;
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::removal::Remove;
@@ -448,7 +449,16 @@ impl App {
                     }
                 }
             }
+            Act::NoteOpen(id) if self.st.reminders.iter().any(|r| r.0.id == id && r.0.link.is_none()) => {
+                self.dismiss(id);
+                self.st.tab = Tab::Calendar;
+                self.act(Act::Open(What::Home), at);
+            }
             Act::NoteOpen(id) => {
+                // It is one conversation, so all of it has been seen.
+                for i in self.with_it(id).into_iter().filter(|i| *i != id) {
+                    self.dismiss(i);
+                }
                 let note = self.st.notes.iter().find(|n| n.id == id).or(self.st.toast.as_ref().map(|t| &t.note)).or(self.st.answer.as_ref().map(|a| &a.note)).filter(|n| n.id == id).cloned();
                 let drawn = self.st.drawn.get(&id).map(|d| d.hwnd);
                 if let Some(notify::Note { link: None, launch: Some(args), aumid, .. }) = note.as_ref().filter(|_| drawn.is_none() && !self.run.hands_off) {
@@ -458,7 +468,7 @@ impl App {
                     self.close(false);
                     self.st.notes.retain(|n| n.id != id);
                     if self.st.toast.as_ref().is_some_and(|t| t.note.id == id) {
-                        self.st.toast = None;
+                        self.next_toast();
                     }
                     self.dirty |= topic::NOTES;
                     wins::let_forward();
@@ -494,6 +504,20 @@ impl App {
                     self.dismiss(id);
                 }
             }
+            Act::NoteSender(who) => {
+                self.st.open_sender = if self.st.open_sender.as_ref() == Some(&who) { None } else { Some(who) };
+                self.dirty |= topic::NOTES | topic::VIEW;
+            }
+            Act::ToastDismiss => {
+                let Some(ids) = self.st.toast.as_ref().map(|t| t.ids.clone()) else { return };
+                if self.panel().is_some_and(|p| *p != What::Reply) {
+                    self.delete_notes(|n| ids.contains(&n));
+                } else {
+                    ids.into_iter().for_each(|id| self.dismiss(id));
+                }
+            }
+            Act::Notes => self.open_notes(at),
+            Act::Snooze(id) => self.snooze(id),
             Act::NotesClear => {
                 self.delete_notes(|_| true);
             }
@@ -828,14 +852,35 @@ impl App {
         }
         if id >= crate::app::DRAWN_FROM {
             self.forget_drawn(id);
+        } else if id >= crate::app::REMIND_FROM {
+            self.forget_reminder(id);
         } else if id != 0 {
             self.to.notes(notify::Cmd::Remove(id));
             self.st.notes.retain(|n| n.id != id);
         }
+        if id != 0 {
+            self.unline(|i| i == id);
+        }
         if self.st.toast.as_ref().is_some_and(|t| t.note.id == id) {
-            self.st.toast = None;
+            self.next_toast();
         }
         self.dirty |= topic::NOTES;
+    }
+    /// All that the sender on the pill has said; only this one if it is not on the pill.
+    fn with_it(&self, id: u32) -> Vec<u32> {
+        self.st.toast.as_ref().filter(|t| t.note.id == id).map_or(vec![id], |t| t.ids.clone())
+    }
+    fn open_notes(&mut self, at: At) {
+        if self.st.toast.as_ref().is_some_and(|t| t.to == To::Notes) {
+            self.next_toast();
+        }
+        let w = if self.st.cfg.bar.order.contains(&Island::Notifications) {
+            What::Widget(Island::Notifications)
+        } else {
+            self.st.tab = Tab::Notes;
+            What::Home
+        };
+        self.act(Act::Open(w), at);
     }
     fn tray_icon(&mut self, i: usize, at: At, c: tray::Click) {
         // Keyboard users can have their pointer on an entirely different monitor.

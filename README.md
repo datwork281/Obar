@@ -76,6 +76,8 @@ Island cho bạn biết việc đang diễn ra:
 
 - Bài hát đang phát, ưu tiên Spotify kể cả khi đang tạm dừng.
 - Thông báo, mức âm lượng, hẹn giờ, sự kiện sắp tới. Bảng thông báo của Windows không hiện chồng lên.
+- Nhiều tin tới cùng lúc thì lần lượt hiện, tin của cùng một người gom thành một kèm số đếm. Hết giờ tập trung hay không làm phiền thì có một dòng cho biết bạn lỡ những gì.
+- Nhắc lịch trước 10 phút và lúc bắt đầu, có nút nhắc lại sau 5 phút. Lịch bạn tự ghi được nhắc cả khi đang tập trung hay không làm phiền.
 - Thông báo của Telegram và các ứng dụng tự vẽ thông báo.
 - Ô trả lời tin nhắn: rê chuột vào thông báo, gõ rồi Enter. Có khi thông báo Windows của ứng dụng đó có ô trả lời. Trong danh sách thông báo cũng có nút trả lời.
 - Mã đăng nhập trong tin nhắn: bấm một lần để chép.
@@ -269,7 +271,7 @@ Tìm kiếm web mở trong trình duyệt của bạn. Bảng tạm bỏ qua nh�
 - Chỉ chạy trên Windows 11 x64. Không có bản 32-bit và ARM64.
 - <kbd>Win</kbd>+<kbd>Tab</kbd> vẫn là của Windows.
 - Khi cửa sổ chạy với quyền quản trị đang ở trước, phím <kbd>Win</kbd> và <kbd>Alt</kbd>+<kbd>Tab</kbd> hoạt động như Windows gốc.
-- Đèn đêm và Truyền chỉ mở trang tương ứng của Windows.
+- Truyền chỉ mở trang tương ứng của Windows.
 
 ## Tự build từ mã nguồn
 

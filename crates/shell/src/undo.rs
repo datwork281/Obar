@@ -46,13 +46,16 @@ impl App {
             st.notes = keep;
             u.notes.extend::<Vec<_>>(gone);
             let drawn: Vec<u32> = st.drawn.keys().copied().filter(|id| which(*id)).collect();
+            st.reminders.iter().filter(|r| which(r.0.id)).cloned().for_each(|r| u.reminders.push(r));
+            st.reminders.retain(|r| !which(r.0.id));
             u.drawn.extend(drawn.into_iter().filter_map(|id| Some((id, st.drawn.remove(&id)?))));
         });
+        self.unline(&which);
         if self.st.selected_note.is_some_and(&which) {
             self.st.selected_note = None;
         }
         if self.st.toast.as_ref().is_some_and(|t| which(t.note.id)) {
-            self.st.toast = None;
+            self.next_toast();
         }
         self.dirty |= topic::NOTES;
     }
@@ -74,6 +77,7 @@ impl App {
             self.copied_changed();
         }
         self.st.drawn.extend(u.drawn);
+        self.st.reminders.extend(u.reminders);
         self.st.notes.extend(u.notes);
         self.st.notes.sort_by_key(|n| std::cmp::Reverse(n.at));
         if let Some(c) = u.cfg {
@@ -97,7 +101,7 @@ impl App {
             self.st.drawn.insert(id, d);
             self.forget_drawn(id);
         }
-        for n in u.notes.iter().filter(|n| n.id != 0 && n.id < crate::app::DRAWN_FROM) {
+        for n in u.notes.iter().filter(|n| n.id != 0 && n.id < crate::app::REMIND_FROM) {
             self.to.notes(notify::Cmd::Remove(n.id));
         }
     }

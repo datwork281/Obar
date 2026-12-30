@@ -32,7 +32,18 @@ jobs:
       - run: cargo build --release --locked -p smooth-shell
       - name: It says what it should
         run: test "$(target/release/obar.exe --version | tr -d '\r')" = "Obar ${TAG#v}"
-      - run: mkdir out && cp target/release/obar.exe notes.md out && cd out && sha256sum -t obar.exe > SHA256SUMS.txt
+      - name: Setup
+        run: |
+          nsis="/c/Program Files (x86)/NSIS/makensis.exe"
+          [ -x "$nsis" ] || choco install nsis --yes --no-progress
+          mkdir out
+          grep -qx "  !define VERSION \"${TAG#v}\"" <(tr -d '\r' < installer/obar.nsi)
+          "$nsis" -V2 installer/obar.nsi
+          cp target/release/obar.exe "target/Obar-Setup-${TAG#v}.exe" notes.md out
+      - name: The source, and the sums of all files
+        run: |
+          git archive --format=zip --prefix="obar-${TAG#v}/" -o "out/obar-source-${TAG#v}.zip" HEAD
+          cd out && sha256sum -t obar.exe Obar-Setup-*.exe obar-source-*.zip > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: release
@@ -63,7 +74,10 @@ jobs:
       - name: Attest build provenance
         uses: actions/attest@v4
         with:
-          subject-path: out/obar.exe
+          subject-path: |
+            out/obar.exe
+            out/Obar-Setup-*.exe
+            out/obar-source-*.zip
       # Running copies look for a file of this name, and compare it with the sum GitHub keeps.
       # A release made by hand on the website is left as it is.
-      - run: gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" out/obar.exe out/SHA256SUMS.txt --verify-tag --title "Obar ${TAG#v}" --notes-file out/notes.md
+      - run: gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" out/Obar-Setup-*.exe out/obar.exe out/obar-source-*.zip out/SHA256SUMS.txt --verify-tag --title "Obar ${TAG#v}" --notes-file out/notes.md

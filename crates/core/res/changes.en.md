@@ -1,5 +1,8 @@
 ## 0.2.0
 - A click on a notification opens the right conversation, also in Discord and many other apps.
+- Notifications no longer push each other away. They take turns on the island, and several from one person become one with a number. The list keeps those of one sender together.
+- Reminders are not lost: your own appointments are told also during focus and do not disturb, with “In 5 min” to be reminded again. They stay in the list until you have seen to them.
+- When focus or do not disturb ends, the island says how many notifications you missed and from which apps. Click to see them.
 - The clipboard list is encrypted on the disk for your Windows account. Text that looks like a password or a key is not remembered; you can switch that off under Settings, Privacy.
 - Places in Vietnam have their names from after the merger, with all accents, and are found without a network. The old names still find them.
 - Start opens faster and is calmer: all apps in one even grid, with the letters in a column on the right. Click a letter to go there.

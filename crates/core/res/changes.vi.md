@@ -1,5 +1,8 @@
 ## 0.2.0
 - Bấm vào thông báo thì ứng dụng mở đúng cuộc chat, kể cả Discord và nhiều ứng dụng khác.
+- Thông báo không còn đè nhau: tin tới cùng lúc thì lần lượt hiện trên Island, nhiều tin của một người gom thành một kèm số đếm. Trong danh sách, tin của cùng một người đứng chung.
+- Nhắc lịch không còn bị mất: lịch bạn tự ghi vẫn được nhắc khi đang tập trung hay không làm phiền, có nút "5 phút nữa" để nhắc lại. Lời nhắc nằm trong danh sách tới khi bạn xem.
+- Hết tập trung hay không làm phiền, Island cho biết bạn lỡ bao nhiêu tin, của ứng dụng nào. Bấm vào để xem.
 - Bảng tạm được khóa trên ổ đĩa theo tài khoản Windows của bạn. Chữ trông như mật khẩu hay khóa thì không được nhớ; tắt được ở Cài đặt, Quyền riêng tư.
 - Nơi xem thời tiết ở Việt Nam dùng tên sau sáp nhập, đủ dấu, tìm được cả khi không có mạng. Gõ tên cũ vẫn ra.
 - Start mở nhanh và gọn hơn: mọi ứng dụng nằm trong một lưới đều, chữ cái dồn về một cột bên phải. Bấm một chữ để tới đó.

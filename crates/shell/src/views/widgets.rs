@@ -3,6 +3,7 @@ use super::bar::*;
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
+use smooth_core::alerts::Row;
 use smooth_core::config::Island;
 use smooth_core::date::Date;
 use smooth_core::i18n::{capital, span, tr, weekday, weekday_short};
@@ -52,6 +53,24 @@ fn note_card_height(sh: &Shared, n: &smooth_platform::notify::Note, expanded: bo
     (10.0 + 24.0 + 6.0 + title_h + bh + pic_h + 10.0 + 30.0 + 12.0).ceil() + 6.0
 }
 
+pub const REST: f32 = 32.0;
+fn notes_height(st: &State, sh: &Shared, w: f32) -> f32 {
+    let row = |r: &Row| match r {
+        Row::One(i) => note_card_height(sh, &st.notes[*i], st.selected_note == Some(st.notes[*i].id), w),
+        Row::Rest { .. } => REST,
+    };
+    st.note_rows().iter().map(row).sum()
+}
+/// The button under the newest of a sender that shows the others, or puts them away.
+pub fn rest(ui: &mut Ui, r: Rect, n: &smooth_platform::notify::Note, more: usize, open: bool) {
+    let label = if open { tr("Show less").to_string() } else { tr("{} more").replace("{}", &more.to_string()) };
+    let w = ui.p.measure(&label, 12.5, 600).ceil() + 46.0;
+    let b = r.center(w, 26.0);
+    let who = ui.st.who(n);
+    let s = ui.button(b, Some(if open { g::UP } else { g::DOWN }), &label, Kind::Quiet, Act::NoteSender(who));
+    s.label = format!("{label}: {}", n.title);
+}
+
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
     let max = ctx.h - 90.0;
     match w {
@@ -67,7 +86,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
                 let inner_w = 408.0 - PAD * 2.0;
                 let max_h = (ctx.h - 24.0).max(260.0);
                 let max_body = (max_h - PAD * 2.0 - 38.0).max(160.0);
-                let total: f32 = st.notes.iter().map(|n| note_card_height(sh, n, st.selected_note == Some(n.id), inner_w)).sum();
+                let total = notes_height(st, sh, inner_w);
                 let body_h = if st.notes.is_empty() { 148.0 } else { total.clamp(110.0, max_body) };
                 (408.0, (PAD * 2.0 + 38.0 + body_h).min(max_h))
             }
@@ -140,7 +159,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
             } else if st.notes.is_empty() {
                 ui.empty(a, g::BELL, tr("No notifications"), tr("Enjoy the quiet"));
             } else {
-                let total: f32 = st.notes.iter().map(|n| note_card_height(ui.p.shared(), n, st.selected_note == Some(n.id), a.w)).sum();
+                let total = notes_height(st, ui.p.shared(), a.w);
                 ui.out.body = Some((a, total));
             }
         }
@@ -536,7 +555,14 @@ pub fn body(ui: &mut Ui, w: &What) {
     let mut a = ui.p.area();
     if *w == What::Widget(Island::Notifications) {
         let sh = ui.p.shared();
-        for n in &st.notes {
+        for row in st.note_rows() {
+            let n = match row {
+                Row::One(i) => &st.notes[i],
+                Row::Rest { first, n, open } => {
+                    rest(ui, a.cut_top(REST), &st.notes[first], n, open);
+                    continue;
+                }
+            };
             let expanded = st.selected_note == Some(n.id);
             let has_title = note_has_sub_title(n);
             let h = note_card_height(sh, n, expanded, a.w);

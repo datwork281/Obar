@@ -4,6 +4,7 @@ use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
 use smooth_compose::Align;
+use smooth_core::alerts::Row;
 use smooth_core::color::Color;
 use smooth_core::config::Island;
 use smooth_core::date::{clock, countdown, minutes, persian_digits, span, Date, JalaliDate};
@@ -149,7 +150,7 @@ fn body_height(st: &State, sh: &Shared, on: Tab, w: f32) -> f32 {
             }
             h + 6.0
         }
-        Tab::Notes => st.notes.len() as f32 * 62.0 + 34.0,
+        Tab::Notes => st.note_rows().iter().map(|r| if matches!(r, Row::One(_)) { 62.0 } else { super::widgets::REST }).sum::<f32>() + 34.0,
     }
 }
 
@@ -648,7 +649,14 @@ pub fn body(ui: &mut Ui) {
         }
         Tab::Notes => {
             let h = 62.0;
-            for n in &st.notes {
+            for row in st.note_rows() {
+                let n = match row {
+                    Row::One(i) => &st.notes[i],
+                    Row::Rest { first, n, open } => {
+                        super::widgets::rest(ui, a.cut_top(super::widgets::REST), &st.notes[first], n, open);
+                        continue;
+                    }
+                };
                 let mut r = a.cut_top(h);
                 let hit = rect(r.x, r.y + 1.0, r.w, h - 2.0);
                 ui.spot(hit, &format!("{}: {}. {}", n.app, n.title, n.body), 12.0, Act::NoteOpen(n.id));

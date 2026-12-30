@@ -98,7 +98,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         }
         "bar-notifs" => What::Island(Island::Notifications),
         "notifs-toast" => {
-            st.toast = st.notes.first().map(|n| Toast { note: n.clone(), until: Instant::now() + Duration::from_secs(60), to: To::Sender });
+            st.toast = st.notes.first().map(|n| Toast::new(n.clone(), 60, To::Sender));
             What::Island(Island::Notifications)
         }
         "home" => {
@@ -309,7 +309,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             );
             st.icons.borrow_mut().insert(format!("{}drawn", crate::icons::BIG), Some(Bitmap::new(w as u32, h as u32, px)));
             st.drawn.insert(n.id, d);
-            st.toast = Some(Toast { note: n, until: Instant::now() + Duration::from_secs(60), to: To::Sender });
+            st.toast = Some(Toast::new(n, 60, To::Sender));
             What::Island(Island::Pill)
         }
         "timer-open" | "timer-rang" => {
@@ -321,7 +321,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 let mut n = st.notes[0].clone();
                 (n.app, n.title, n.body, n.face, n.link) = (smooth_core::APP.into(), tr("Time is up").into(), "5 phút".into(), None, Some(TIMER_NOTE.into()));
                 n.aumid.clear();
-                st.toast = Some(Toast { note: n, until: Instant::now() + Duration::from_secs(60), to: To::Home });
+                st.toast = Some(Toast::new(n, 60, To::Home));
                 st.rang_until = Some(Instant::now() + Duration::from_millis(3500));
             }
             What::Island(Island::Pill)
@@ -501,13 +501,51 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 }
                 What::Widget(isl)
             }
+            Some(("notes", mode)) => {
+                // Two more of the first sender.
+                let first = st.notes.first()?.clone();
+                for i in 1..3 {
+                    st.notes.insert(1, smooth_platform::notify::Note { id: 900 + i, ..first.clone() });
+                }
+                st.open_sender = (mode == "open").then(|| st.who(&first));
+                st.tab = Tab::Notes;
+                if mode == "home" {
+                    st.cfg.bar.order.retain(|i| *i != Island::Notifications);
+                }
+                if mode == "home" {
+                    What::Home
+                } else {
+                    What::Widget(Island::Notifications)
+                }
+            }
             Some(("pill", mode)) => {
                 if !mode.ends_with("music") {
                     st.track = None;
                 }
                 let soon = Instant::now() + Duration::from_secs(60);
+                if mode.starts_with("toast") {
+                    st.cfg.bar.order.retain(|i| *i != Island::Notifications);
+                }
                 match mode {
-                    "toast" => st.toast = st.notes.first().map(|n| Toast { note: n.clone(), until: soon, to: To::Sender }),
+                    "toast" => st.toast = st.notes.first().map(|n| Toast::new(n.clone(), 60, To::Sender)),
+                    "toast-many" => {
+                        st.toast = st.notes.first().map(|n| Toast { ids: vec![1, 2, 3, 4, 5], ..Toast::new(n.clone(), 60, To::Sender) });
+                    }
+                    "toast-remind" | "toast-missed" => {
+                        let remind = mode == "toast-remind";
+                        let mut n = st.notes.first()?.clone();
+                        (n.id, n.app, n.aumid, n.face, n.picture, n.reply) = (crate::app::REMIND_FROM, tr("Calendar").into(), String::new(), None, None, None);
+                        (n.title, n.body) = if remind {
+                            ("Họp nhóm thiết kế".into(), tr("Starts in {} min").replace("{}", "10"))
+                        } else {
+                            (tr("{} you missed").replace("{}", "12"), "Zalo 8, Discord 4".into())
+                        };
+                        if remind {
+                            let plan = Plan { title: n.title.clone(), start: st.now, place: String::new(), link: String::new(), own: true };
+                            st.reminders.push((n.clone(), plan));
+                        }
+                        st.toast = Some(Toast::new(n, 60, To::Home));
+                    }
                     "code" => {}
                     "job" | "job-music" => {
                         st.code = None;

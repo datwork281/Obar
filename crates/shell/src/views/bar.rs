@@ -216,6 +216,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
                         To::Alerts => Act::Open(What::Settings(Page::Alerts)),
                         To::Update => Act::Open(What::Update),
                         To::Home => Act::Open(What::Home),
+                        To::Notes => Act::Notes,
                     },
                 )
             }
@@ -245,6 +246,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
                         To::Alerts => Act::Open(What::Settings(Page::Alerts)),
                         To::Update => Act::Open(What::Update),
                         To::Home => Act::Open(What::Home),
+                        To::Notes => Act::Notes,
                     },
                 ))
             } else {
@@ -1313,7 +1315,7 @@ fn pill(f: &mut Flow, st: &State) {
 /// Live toast notification banner: rendered inside the dedicated Notifications island when enabled, or in the Pill.
 fn draw_toast_banner(f: &mut Flow, st: &State) {
     let c = f.c;
-    let Some(Toast { note: n, .. }) = &st.toast else { return };
+    let Some(Toast { note: n, ids, .. }) = &st.toast else { return };
     let timer = n.link.as_deref() == Some(TIMER_NOTE);
     if let Some(left) = st.rang_until.filter(|_| timer).map(|t| t.saturating_duration_since(std::time::Instant::now())) {
         // It swells and fades a few times, and is gone at the end.
@@ -1346,7 +1348,7 @@ fn draw_toast_banner(f: &mut Flow, st: &State) {
         });
         f.gap(6.0);
         f.add(30.0, |ui, r| {
-            ui.icon_button(r.center(28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
+            ui.icon_button(r.center(28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::ToastDismiss);
         });
         return f.gap(10.0);
     }
@@ -1365,11 +1367,28 @@ fn draw_toast_banner(f: &mut Flow, st: &State) {
     f.gap(13.0);
     let body = n.body.replace('\n', " · ");
     let w = f.sh.measure(&n.title, 13.5, 600, None).0.max(f.sh.measure(&body, 12.5, 400, None).0).clamp(150.0, 330.0).ceil() + 2.0;
+    // How much this sender has said, beside the name.
+    let count = (ids.len() > 1).then(|| ids.len().to_string());
+    let cw = count.as_ref().map_or(0.0, |s| (f.sh.measure(s, 11.0, 600, None).0.ceil() + 14.0).max(22.0));
+    let name = f.sh.measure(if n.title.is_empty() { &n.app } else { &n.title }, 13.5, 600, None).0.ceil() + 2.0;
+    let w = if count.is_some() { w.max((name + 8.0 + cw).min(332.0)) } else { w };
     f.add(w, |ui, r| {
+        if let Some(s) = &count {
+            let q = rect(r.x + (name + 8.0).min(r.w - cw), 12.0, cw, 18.0);
+            ui.p.fill(q, 9.0, c.accent.alpha(0.2));
+            ui.center(s, q, 11.0, 600, c.accent);
+        }
+        let r = rect(r.x, r.y, if count.is_some() { r.w - cw - 6.0 } else { r.w }, r.h);
         ui.text(if n.title.is_empty() { &n.app } else { &n.title }, rect(r.x, 11.0, r.w, 20.0), 13.5, 600, c.text);
-        ui.text(if body.is_empty() { &n.app } else { &body }, rect(r.x, 31.0, r.w, 18.0), 12.5, 400, c.dim);
+        ui.text(if body.is_empty() { &n.app } else { &body }, rect(r.x, 31.0, w, 18.0), 12.5, 400, c.dim);
     });
     f.gap(8.0);
+    if st.reminders.iter().any(|r| r.0.id == n.id) {
+        let label = tr("In 5 min");
+        let w = f.sh.measure(label, 13.0, 600, None).0.ceil() + 26.0;
+        f.add(w, |ui, r| ui.button(r.center(w, 30.0), None, label, Kind::Normal, Act::Snooze(n.id)).label = tr("Remind me again in 5 minutes").into());
+        f.gap(4.0);
+    }
     // Pointing anywhere opens the field; this says that there is one.
     if n.reply.is_some() {
         f.add(30.0, |ui, r| {
@@ -1378,7 +1397,7 @@ fn draw_toast_banner(f: &mut Flow, st: &State) {
         f.gap(2.0);
     }
     f.add(30.0, |ui, r| {
-        ui.icon_button(r.center(28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
+        ui.icon_button(r.center(28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::ToastDismiss);
     });
     f.gap(12.0);
 }

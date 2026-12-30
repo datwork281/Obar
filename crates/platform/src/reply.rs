@@ -101,6 +101,8 @@ mod tests {
         let to = Reply { field: "fastReply".into(), args: "action=reply&peer=5".into(), hint: String::new(), rest: vec![("l".into(), "2".into())] };
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            // Of a run that was cut short.
+            reg_delete_tree(HKEY_CURRENT_USER, &key);
             assert_eq!(activator(NAME), None);
             assert!(send(NAME, &to, "x").is_err());
             reg_set_text(HKEY_CURRENT_USER, &key, "CustomActivator", "{6B1DE0B2-3A53-4C0F-9D52-0A4F8D0C7A11}").unwrap();

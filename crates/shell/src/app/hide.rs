@@ -174,6 +174,7 @@ impl App {
         for t in [Tick::RevealPill, Tick::Expand, Tick::Collapse] {
             self.cancel(t);
         }
+        self.line.clear();
         let st = &mut self.st;
         st.island_open = false;
         (st.toast, st.code, st.word) = (None, None, None);

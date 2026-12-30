@@ -69,14 +69,21 @@ fn hear(known: &mut HashMap<isize, Progress>, m: u32, h: isize, l: isize) -> Opt
 unsafe fn shared(h: isize, l: isize) -> Option<Vec<u8>> {
     unsafe {
         let sh = crate::tray::sh_shared()?;
-        let at = (sh.lock)(l as *mut _, crate::wins::pid(hwnd(h)));
+        let from = crate::wins::pid(hwnd(h));
+        // For our own process Windows takes the number as an address in our memory. We never send any, so it is not from us.
+        if from == std::process::id() && !cfg!(test) {
+            return None;
+        }
+        let at = (sh.lock)(l as *mut _, from);
         if at.is_null() {
             return None;
         }
         let mut m = MEMORY_BASIC_INFORMATION::default();
         let known = VirtualQuery(Some(at), &mut m, size_of::<MEMORY_BASIC_INFORMATION>()) != 0 && m.State == MEM_COMMIT;
         let len = if known { (m.BaseAddress as usize + m.RegionSize).saturating_sub(at as usize).min(8192) } else { 0 };
-        let bytes = std::slice::from_raw_parts(at as *const u8, len).to_vec();
+        let mut bytes = vec![0u8; len];
+        // In the test it is our own memory, and the copy may lie within what is read.
+        std::ptr::copy(at as *const u8, bytes.as_mut_ptr(), len);
         let _ = (sh.unlock)(at);
         Some(bytes)
     }
@@ -238,7 +245,8 @@ mod tests {
             send(PICTURE, 6, LoadIconW(None, IDI_WARNING).unwrap().0 as isize);
             send(PICTURE, 6, 0);
             // Buttons come through memory that both can see. `real` stands for the window of the program.
-            let mut one = vec![0u8; 560];
+            // As long as what is read, so that nothing else of ours stands behind it.
+            let mut one = vec![0u8; 8192];
             one[0] = 1;
             one[8..12].copy_from_slice(&14u32.to_le_bytes());
             one[12..16].copy_from_slice(&41u32.to_le_bytes());
