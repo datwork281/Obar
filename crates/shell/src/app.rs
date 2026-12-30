@@ -49,6 +49,8 @@ pub enum Tick {
     /// Programs that were there first are to say again what belongs on their icon.
     Marks,
     Second,
+    /// The clock on the bar shows its seconds.
+    Clock,
     Stats,
     /// Something the pill shows has run out.
     Pill,
@@ -704,6 +706,13 @@ impl App {
         } else if !stats {
             self.cancel(Tick::Stats);
         }
+        if bar && self.st.cfg.general.seconds {
+            if !self.waiting(Tick::Clock) {
+                self.after(Tick::Clock, util::next_second());
+            }
+        } else {
+            self.cancel(Tick::Clock);
+        }
         // The second hand: a running timer, or a song that is being looked at.
         let home = self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Home | What::Stage));
         let playing = self.st.track.as_ref().is_some_and(|t| t.playing);
@@ -745,6 +754,7 @@ impl App {
         match t {
             Tick::Minute => {
                 self.st.now = util::local_now();
+                self.st.count_cities();
                 self.dirty |= topic::CLOCK | topic::AGENDA | topic::PILL;
                 self.power();
                 if self.visible && self.st.net.bluetooth == Some(true) {
@@ -754,6 +764,10 @@ impl App {
                 self.quiet_hours();
                 self.check_event_alerts();
                 self.after(Tick::Minute, (60 - self.st.now.rem_euclid(60)) as u64 * 1000 + 20);
+            }
+            Tick::Clock => {
+                self.st.now = util::local_now();
+                self.dirty |= topic::SECONDS;
             }
             Tick::Second => {
                 if self.st.timer.as_ref().is_some_and(|t| t.paused.is_none() && t.left().is_zero()) {
@@ -2484,6 +2498,9 @@ impl App {
         self.after(Tick::Save, 400);
         if was.home.timeline != now.home.timeline {
             self.st.month = None;
+        }
+        if was.general.cities != now.general.cities {
+            self.st.count_cities();
         }
         if was.general.online != now.general.online {
             smooth_platform::web::allow(now.general.online);

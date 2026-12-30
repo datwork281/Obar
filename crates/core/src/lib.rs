@@ -6,6 +6,7 @@ pub mod background;
 pub mod bt;
 pub mod bubble;
 pub mod calc;
+pub mod clocks;
 pub mod codes;
 pub mod config;
 pub mod date;

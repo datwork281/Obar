@@ -15,6 +15,8 @@ use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Memory::{VirtualQuery, MEMORY_BASIC_INFORMATION, MEM_COMMIT};
+use windows::Win32::UI::Controls::{ImageList_Destroy, ImageList_GetIcon, ImageList_GetImageCount, ImageList_Read, ILD_TRANSPARENT};
+use windows::Win32::UI::Shell::SHCreateMemStream;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 pub enum Mark {
@@ -42,10 +44,20 @@ const STATE: u32 = WM_USER + 65;
 const PICTURE: u32 = WM_USER + 79;
 const BUTTONS: u32 = WM_USER + 76;
 const CHANGED: u32 = WM_USER + 77;
+const PICTURES: u32 = WM_USER + 78;
 /// The first and the last of what programs send.
 const ALL: std::ops::RangeInclusive<u32> = WM_USER + 50..=WM_USER + 90;
 
-type Known = HashMap<isize, (Vec<Thumb>, HashMap<u32, Arc<Pixels>>)>;
+/// What a window has under its picture.
+#[derive(Default)]
+struct Own {
+    list: Vec<Thumb>,
+    /// Those that came with a button, by its number.
+    icons: HashMap<u32, Arc<Pixels>>,
+    /// Those that came as a list for all of them.
+    pictures: Vec<Option<Arc<Pixels>>>,
+}
+type Known = HashMap<isize, Own>;
 type Ear = (Post<Said>, HashMap<isize, Progress>);
 thread_local!(static THUMBS: RefCell<Known> = RefCell::default());
 thread_local!(static EAR: RefCell<Option<Ear>> = const { RefCell::new(None) });
@@ -65,8 +77,8 @@ fn hear(known: &mut HashMap<isize, Progress>, m: u32, h: isize, l: isize) -> Opt
     })
 }
 
-/// A copy of what a program shares, as long as it can be read at all.
-unsafe fn shared(h: isize, l: isize) -> Option<Vec<u8>> {
+/// A copy of what a program shares, as long as it can be read at all and is no longer than `most`.
+unsafe fn shared(h: isize, l: isize, most: usize) -> Option<Vec<u8>> {
     unsafe {
         let sh = crate::tray::sh_shared()?;
         let from = crate::wins::pid(hwnd(h));
@@ -80,7 +92,7 @@ unsafe fn shared(h: isize, l: isize) -> Option<Vec<u8>> {
         }
         let mut m = MEMORY_BASIC_INFORMATION::default();
         let known = VirtualQuery(Some(at), &mut m, size_of::<MEMORY_BASIC_INFORMATION>()) != 0 && m.State == MEM_COMMIT;
-        let len = if known { (m.BaseAddress as usize + m.RegionSize).saturating_sub(at as usize).min(8192) } else { 0 };
+        let len = if known { (m.BaseAddress as usize + m.RegionSize).saturating_sub(at as usize).min(most) } else { 0 };
         let mut bytes = vec![0u8; len];
         // In the test it is our own memory, and the copy may lie within what is read.
         std::ptr::copy(at as *const u8, bytes.as_mut_ptr(), len);
@@ -97,7 +109,7 @@ fn puzzled(m: u32, l: isize, bytes: Option<&[u8]>) {
     });
 }
 fn buttons(m: u32, h: isize, l: isize) -> Option<Vec<Button>> {
-    let bytes = unsafe { shared(h, l) };
+    let bytes = unsafe { shared(h, l, 8192) };
     let Some(new) = bytes.as_deref().and_then(thumbs::read) else {
         puzzled(m, l, bytes.as_deref());
         return None;
@@ -105,7 +117,8 @@ fn buttons(m: u32, h: isize, l: isize) -> Option<Vec<Button>> {
     THUMBS.with_borrow_mut(|all| {
         // Windows that are gone take theirs along.
         all.retain(|w, _| alive(*w));
-        let (list, icons) = all.entry(h).or_default();
+        let own = all.entry(h).or_default();
+        let list = &mut own.list;
         if m == BUTTONS || list.is_empty() {
             list.clone_from(&new);
         } else {
@@ -114,15 +127,52 @@ fn buttons(m: u32, h: isize, l: isize) -> Option<Vec<Button>> {
         for t in new.iter().filter(|t| t.icon != 0) {
             // Now: the program may throw the icon away as soon as it has its answer.
             if let Some(p) = image::from_hicon(HICON(t.icon as usize as _)) {
-                icons.insert(t.id, Arc::new(p));
+                own.icons.insert(t.id, Arc::new(p));
             }
         }
-        Some(
-            list.iter()
-                .map(|t| Button { id: t.id, name: t.tip.clone(), icon: icons.get(&t.id).cloned(), disabled: t.flags & (1 | 16) != 0, hidden: t.flags & 8 != 0, closes: t.flags & 2 != 0 })
-                .collect(),
-        )
+        Some(own.buttons())
     })
+}
+impl Own {
+    fn buttons(&self) -> Vec<Button> {
+        let icon = |t: &Thumb| match t.bitmap {
+            Some(n) => self.pictures.get(n as usize)?.clone(),
+            None => self.icons.get(&t.id).cloned(),
+        };
+        // One without an icon and without words has nothing to show.
+        let empty = |t: &Thumb| t.flags & 8 != 0 || t.tip.is_empty() && t.icon == 0 && t.bitmap.is_none();
+        self.list.iter().map(|t| Button { id: t.id, name: t.tip.clone(), icon: icon(t), disabled: t.flags & (1 | 16) != 0, hidden: empty(t), closes: t.flags & 2 != 0 }).collect()
+    }
+}
+/// The pictures for all buttons of a window. They may come before the buttons or after them.
+fn pictures(h: isize, l: isize) -> Option<Vec<Button>> {
+    const MOST: usize = 4 << 20;
+    let bytes = unsafe { shared(h, l, MOST) }?;
+    let new = unsafe { from_list(thumbs::pictures(&bytes)?) };
+    THUMBS.with_borrow_mut(|all| {
+        all.retain(|w, _| alive(*w));
+        let own = all.entry(h).or_default();
+        own.pictures = new;
+        (!own.list.is_empty()).then(|| own.buttons())
+    })
+}
+unsafe fn from_list(bytes: &[u8]) -> Vec<Option<Arc<Pixels>>> {
+    unsafe {
+        let Some(s) = SHCreateMemStream(Some(bytes)) else { return vec![] };
+        let list = ImageList_Read(&s);
+        if list.is_invalid() {
+            return vec![];
+        }
+        let picture = |i| {
+            let icon = ImageList_GetIcon(list, i, ILD_TRANSPARENT);
+            let p = image::from_hicon(icon).map(Arc::new);
+            let _ = DestroyIcon(icon);
+            p
+        };
+        let all = (0..ImageList_GetImageCount(list).min(64)).map(picture).collect();
+        let _ = ImageList_Destroy(Some(list));
+        all
+    }
 }
 /// Tell the program that one of its buttons was pressed.
 pub fn press(h: isize, id: u32) {
@@ -142,6 +192,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
         // Now: the program may throw the icon away as soon as it has its answer.
         PICTURE => Some(Mark::Picture((l.0 != 0).then(|| image::from_hicon(HICON(l.0 as _))).flatten())),
         BUTTONS | CHANGED => buttons(m, w.0 as isize, l.0).map(Mark::Buttons),
+        PICTURES => pictures(w.0 as isize, l.0).map(Mark::Buttons),
         _ => None,
     };
     if let Some(what) = what {

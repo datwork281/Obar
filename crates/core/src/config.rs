@@ -217,6 +217,10 @@ pub struct General {
     /// Left out of screenshots, recordings and shared screens.
     pub private: bool,
     pub clock: Clock,
+    /// On the clock of the bar.
+    pub seconds: bool,
+    /// Other cities to know the time in, by their names in `clocks`.
+    pub cities: Vec<String>,
     pub calendar: Calendar,
     pub week_starts_monday: bool,
     pub welcomed: bool,
@@ -506,6 +510,8 @@ impl Default for General {
             clips_key: true,
             private: false,
             clock: Clock::Auto,
+            seconds: false,
+            cities: vec![],
             calendar: Calendar::Gregorian,
             week_starts_monday: true,
             welcomed: false,
@@ -857,6 +863,9 @@ impl Config {
         if crate::i18n::find(&self.general.language).is_none() {
             self.general.language = crate::i18n::AUTO.into();
         }
+        let mut seen = std::collections::HashSet::new();
+        self.general.cities.retain(|c| crate::clocks::city(c).is_some() && seen.insert(c.clone()));
+        self.general.cities.truncate(crate::clocks::MOST);
         self.alerts.quiet_from %= 24 * 60;
         self.alerts.quiet_to %= 24 * 60;
         let mut seen = std::collections::HashSet::new();

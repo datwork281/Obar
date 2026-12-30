@@ -35,6 +35,8 @@ pub mod topic {
     pub const LISTS: u32 = 1 << 12;
     pub const TIMER: u32 = 1 << 13;
     pub const SEARCH: u32 = 1 << 14;
+    /// Every second, and only for a clock that shows them.
+    pub const SECONDS: u32 = 1 << 15;
     pub const GITHUB: u32 = 1 << 16;
     pub const SCREEN: u32 = 1 << 17;
     pub const WALL: u32 = 1 << 18;
@@ -49,6 +51,9 @@ pub mod topic {
     pub const STAGE: u32 = 1 << 27;
     pub const ALL: u32 = u32::MAX;
 }
+
+/// Each line of a tip that has several.
+const TIP_LINE: f32 = 19.0;
 
 /// What a surface is called, for those who cannot see it.
 pub fn title(st: &State, w: &What) -> String {
@@ -83,7 +88,7 @@ pub fn topics(w: &What) -> u32 {
     use topic::*;
     match w {
         What::Island(I::Pill) => PILL | MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | SOUND | LISTS | LYRICS | POWER | WEATHER,
-        What::Island(I::Status) => CLOCK | NET | SOUND | POWER | WEATHER | PRIVACY | KEYBOARD,
+        What::Island(I::Status) => CLOCK | SECONDS | NET | SOUND | POWER | WEATHER | PRIVACY | KEYBOARD,
         What::Island(I::Tray) => TRAY | ICONS,
         What::Island(I::ShowDesktop) => 0,
         What::Island(I::Desktops) => APPS,
@@ -200,7 +205,11 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Widget(_) | What::Weather | What::Windows(_) => widgets::size(st, sh, ctx, w),
         What::Carried(_) => widgets::PREVIEW,
         What::Menu(m) => menu::size(st, sh, ctx, m),
-        What::Tip(t) => (sh.measure(t, 12.5, 400, None).0.min(420.0).ceil() + 22.0 + if swatch(t).is_some() { 22.0 } else { 0.0 }, 30.0),
+        What::Tip(t) => {
+            let w = t.lines().map(|l| sh.measure(l, 12.5, 400, None).0).fold(0.0, f32::max);
+            let more = t.lines().count().saturating_sub(1) as f32 * TIP_LINE;
+            (w.min(420.0).ceil() + 22.0 + if swatch(t).is_some() { 22.0 } else { 0.0 }, 30.0 + more)
+        }
         What::Settings(_) => (settings::W.min(ctx.w - 24.0), settings::H.min(ctx.h - 90.0)),
         What::Welcome(_) => welcome::SIZE,
     }
@@ -284,7 +293,16 @@ fn page(ui: &mut Ui, w: &What) {
                 a.cut_left(9.0);
                 ui.p.fill(a.cut_left(16.0).center(16.0, 16.0), 5.0, c);
             }
-            ui.center(t, a.inset(6.0, 0.0), 12.5, 400, ui.c.text)
+            let mut a = a.inset(6.0, 0.0);
+            let lines = t.lines().count();
+            if lines > 1 {
+                a = a.inset(0.0, (a.h - lines as f32 * TIP_LINE) / 2.0);
+                for (n, l) in t.lines().enumerate() {
+                    ui.center(l, a.cut_top(TIP_LINE), 12.5, 400, if n == 0 { ui.c.text } else { ui.c.dim });
+                }
+            } else {
+                ui.center(t, a, 12.5, 400, ui.c.text)
+            }
         }
         What::Settings(p) => settings::draw(ui, *p),
         What::Welcome(n) => welcome::draw(ui, *n),

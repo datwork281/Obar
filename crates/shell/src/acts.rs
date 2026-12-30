@@ -703,6 +703,11 @@ impl App {
                     self.say(tr("Copied"), &short);
                 }
             }
+            Act::City(name) => {
+                self.st.drafts.insert(Field::City, TextBox::default());
+                self.set_field(None);
+                self.set(|c| c.general.cities.push(name.into()));
+            }
             Act::Town(t) => {
                 self.st.drafts.insert(Field::Town, TextBox::default());
                 self.set_field(None);
@@ -993,6 +998,13 @@ impl App {
                 clear(self);
                 self.set_field(None);
                 self.dirty |= topic::VIEW;
+            }
+            Field::City => {
+                if let Some(c) = smooth_core::clocks::find(&text, 1).first() {
+                    clear(self);
+                    self.set_field(None);
+                    self.set(|cfg| cfg.general.cities.push(c.name.into()));
+                }
             }
             Field::Town => {
                 if let Some(t) = self.st.towns.first().cloned() {

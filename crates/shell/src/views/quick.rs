@@ -93,11 +93,22 @@ fn the_way_a_day_is_shown_does_not_change_the_size() {
 
 /// The least a panel with tiles and calendar needs: room for one thing on the day and the line to add.
 fn least_with_calendar(st: &State, ctx: Ctx, without: f32) -> f32 {
-    without + 12.0 + super::home::calendar_grid_height(st, ctx) + 108.0
+    without + 12.0 + cities_height(st, ctx) + super::home::calendar_grid_height(st, ctx) + 108.0
 }
 /// Is there room for a calendar with a grid this high, without anything else giving way?
 pub(super) fn fits_with_calendar(st: &State, ctx: Ctx, grid: f32) -> bool {
-    main_height(st, ctx) + 12.0 + grid + 108.0 <= ctx.h - 24.0
+    main_height(st, ctx) + 12.0 + cities_height(st, ctx) + grid + 108.0 <= ctx.h - 24.0
+}
+/// The time in other cities goes first where there is no room, and is then only told by the clock itself.
+pub(super) fn shows_cities(st: &State, ctx: Ctx) -> bool {
+    !st.cities.is_empty() && main_height(st, ctx) + 12.0 + super::home::CITIES + super::home::WEEK_GRID + 108.0 <= ctx.h - 24.0
+}
+fn cities_height(st: &State, ctx: Ctx) -> f32 {
+    if shows_cities(st, ctx) {
+        super::home::CITIES
+    } else {
+        0.0
+    }
 }
 /// The quick settings without the calendar.
 fn main_height(st: &State, ctx: Ctx) -> f32 {
@@ -113,7 +124,7 @@ pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
             if !st.cfg.home.calendar {
                 without
             } else {
-                let full = without + 12.0 + super::home::CALENDAR_H;
+                let full = without + 12.0 + cities_height(st, ctx) + super::home::CALENDAR_H;
                 // Too high for the screen: the tiles make room.
                 if full > ctx.h - 24.0 && least_with_calendar(st, ctx, without) > ctx.h - 24.0 {
                     (full - SMALLS).min(least_with_calendar(st, ctx, without) - 1.0)

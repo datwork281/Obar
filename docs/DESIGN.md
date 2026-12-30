@@ -296,6 +296,10 @@ Programs are asked to send their icons when we start, but quite a few do not. So
   `Shell_NotifyIconGetRect`, 4, 12 and 40 seconds after the start and when a stranger turns up. That gives name and picture but not the message, so
   a click only brings the app forward or opens our own menu, until the program speaks for itself.
 
+Buttons under the picture of a window (`ThumbBarAddButtons`) arrive at `platform/marks.rs` as shared memory: a count, then each button as 32-bit programs have
+it. Their pictures come with each button as an icon, or before all of them as one list (message 78: a length, then what `ImageList_Write` wrote).
+`examples/buttons.rs` plays both sides on a desktop of its own.
+
 ## Faces
 
 Windows gives other programs the words of a notification but not its picture. That is in the original text, which Windows keeps in

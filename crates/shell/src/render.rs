@@ -251,6 +251,23 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.cfg.home.timeline = true;
             What::Quick(Quick::Main)
         }
+        "quick-cities" | "bar-seconds" | "settings-cities" | "tip-clock" => {
+            (st.selected_event, st.cfg.general.seconds) = (None, true);
+            // Two hours ahead, in another zone of half hours, and on the day before.
+            st.cfg.general.cities = ["Tokyo", "Mumbai", "Los Angeles"].map(String::from).to_vec();
+            st.cities = vec![("Tokyo", 7200), ("Mumbai", -5400), ("Los Angeles", -14 * 3600 - 9 * 3600)];
+            match name {
+                "bar-seconds" => return Some(vec![]),
+                "settings-cities" => {
+                    st.cities.truncate(2);
+                    st.cfg.general.cities.truncate(2);
+                    st.drafts.insert(Field::City, smooth_core::edit::TextBox::new("s"));
+                    What::Settings(Page::General)
+                }
+                "tip-clock" => What::Tip("Thứ Năm, 14 tháng 5, 16:24\nTokyo 18:24 (+2 giờ)\nLos Angeles 17:24 (−23 giờ, hôm qua)".into()),
+                _ => What::Quick(Quick::Main),
+            }
+        }
         "menu-clock" => What::Menu(Menu::Clock),
         "menu-corner" => What::Menu(Menu::Corner),
         "pill-mine" => {

@@ -37,6 +37,8 @@ const CALENDAR_BODY: f32 = 6.0 * WEEK + 110.0;
 const WEEK: f32 = 38.0;
 /// The month and its name, and the names of the days.
 const CALENDAR_HEAD: f32 = 34.0 + 22.0 + 8.0;
+/// The least there is of it.
+pub(super) const WEEK_GRID: f32 = CALENDAR_HEAD + WEEK;
 
 /// The list leaves room for the whole month, the timeline needs that room itself. What is told about one event does too.
 fn month_shown(st: &State, ctx: Ctx) -> bool {
@@ -251,9 +253,36 @@ pub(super) fn calendar_grid_height(st: &State, ctx: Ctx) -> f32 {
     CALENDAR_HEAD + weeks(st, month_shown(st, ctx)) as f32 * WEEK
 }
 pub(super) const CALENDAR_H: f32 = CALENDAR_HEAD + CALENDAR_BODY + 8.0 + 40.0;
+/// The row with the time in other cities, and what is under it.
+pub(super) const CITIES: f32 = 46.0 + 8.0;
+fn cities(ui: &mut Ui, r: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    for ((name, ahead), r) in st.cities.iter().zip(r.columns(st.cities.len(), 8.0)) {
+        let (time, apart) = st.city_time(*ahead);
+        let name = tr(name);
+        ui.p.fill(r, 12.0, c.card);
+        let mut a = r.inset(8.0, 5.0);
+        ui.text(name, a.cut_top(17.0), 11.5, 400, c.dim);
+        let w = ui.p.measure(&time, 13.5, 600) + 5.0;
+        ui.text(&time, a.cut_left(w), 13.5, 600, c.text);
+        // Another day says more than the hours, and there is no room for both.
+        let short = match smooth_core::clocks::day_apart(st.now, *ahead) {
+            1 => tr("Tomorrow").to_lowercase(),
+            -1 => tr("Yesterday").to_lowercase(),
+            _ => smooth_core::clocks::ahead(*ahead),
+        };
+        ui.text(&short, a, 11.0, 400, c.faint);
+        let label = if apart.is_empty() { format!("{name} {time}") } else { format!("{name} {time}, {apart}") };
+        ui.spot(r, &label, 12.0, Act::Open(What::Settings(Page::General))).tip = Some(label.clone());
+    }
+}
 /// The month or week, what is on the chosen day, and a line to add to it.
 pub(super) fn calendar(ui: &mut Ui, mut a: Rect) {
     let st = ui.st;
+    if super::quick::shows_cities(st, ui.ctx) {
+        cities(ui, a.cut_top(CITIES - 8.0));
+        a.cut_top(8.0);
+    }
     draw_calendar_chrome(ui, &mut a);
     let add_r = a.cut_bottom(a.h.min(40.0));
     a.cut_bottom(a.h.min(8.0));

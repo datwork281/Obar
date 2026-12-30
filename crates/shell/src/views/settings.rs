@@ -405,6 +405,19 @@ fn rows(l: &mut List, p: Page) {
             l.field(tr("What to call you"), "", Field::Name, st.user.split(' ').next().unwrap_or(""));
             l.pick(tr("Size"), "", picks!(cfg.general.size, general.size; tr("Small") => Size::Small, tr("Normal") => Size::Normal, tr("Large") => Size::Large, tr("Larger") => Size::Larger));
             l.pick(tr("Clock"), "", picks!(cfg.general.clock, general.clock; tr("Automatic") => Clock::Auto, tr("24 h") => Clock::H24, tr("12 h") => Clock::H12));
+            l.toggle(tr("Seconds"), tr("On the clock of the bar. Takes a little more power"), cfg.general.seconds, |c| c.general.seconds ^= true);
+            for &(name, ahead) in &st.cities {
+                let (time, apart) = st.city_time(ahead);
+                let now = if apart.is_empty() { time } else { format!("{time} ({apart})") };
+                l.button(tr(name), &now, tr("Remove"), Act::Set(Rc::new(move |c| c.general.cities.retain(|x| x != name))));
+            }
+            if st.cities.len() < smooth_core::clocks::MOST {
+                l.field(tr("Time in another city"), tr("Above the calendar, and when you point at the clock"), Field::City, tr("Search for a city"));
+                let new = smooth_core::clocks::find(st.draft(Field::City), 7).into_iter().filter(|c| !cfg.general.cities.iter().any(|x| x == c.name));
+                for c in new.take(4) {
+                    l.button(tr(c.name), "", tr("Choose"), Act::City(c.name));
+                }
+            }
             l.toggle(tr("Week starts on Monday"), "", cfg.general.week_starts_monday, |c| c.general.week_starts_monday ^= true);
             l.section("Windows");
             l.switch(tr("Start with Windows"), "", st.autostart, Act::Autostart(!st.autostart));

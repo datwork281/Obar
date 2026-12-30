@@ -6,19 +6,24 @@
 - Win+B luôn hiện hàng ứng dụng chạy nền (`State::background_asked`).
 - Lịch trên cài đặt nhanh cao cố định (`home::CALENDAR_H`). Danh sách: cả tháng. Dòng thời gian, hoặc đang xem chi tiết một việc: một tuần. Màn hình thấp: luôn một tuần.
 - So với taskbar Windows: Win+0, bấm giữa vào ứng dụng chạy nền, menu chuột phải của đồng hồ và âm thanh/mạng, chú thích khi rê chuột, dấu đang dùng vị trí.
+- Giây trên đồng hồ của thanh (`general.seconds`, `Tick::Clock`, chỉ vẽ lại phần trạng thái).
+- Giờ thành phố khác (`core/clocks.rs`, tối đa 3): trên lịch, trong chú thích của đồng hồ. Giờ mùa hè do Windows tính. Màn hình thấp thì chỉ còn trong chú thích.
+- Nút của ứng dụng dưới hình xem trước: đã có từ trước nhưng đọc trượt ứng dụng gửi hình bằng danh sách ảnh. Nay đọc được (`thumbs::counted`, `marks::pictures`).
 
 **Đã kiểm**
 - Máy thật: Windows giữ 9 biểu tượng, cách cũ thấy 5, cách mới đủ 9 (`probe tray`). Tắt rồi mở lại thì 5 ứng dụng có menu hiện lại ngay.
 - Xem hình bảng cài đặt nhanh hai kiểu, Win+B, menu.
 - Desktop ẩn: bấm nút đổi kiểu lịch, 35 ngày thành 7 ngày rồi trở lại, mép trên và mép dưới của bảng đứng yên.
-- 431 test qua, 19 bị bỏ qua. Clippy và fmt sạch.
+- Desktop ẩn: thêm London bằng cách gõ trong Cài đặt, bảng vẫn giữ cỡ khi có giờ thành phố. Hiện giây tốn thêm khoảng 0,8% một nhân CPU.
+- `cargo run -p smooth-platform --example buttons` trên desktop riêng: ba nút chỉ có hình tới đúng màu, bấm thì ứng dụng nhận đúng số.
+- 438 test qua, 19 bị bỏ qua. Clippy và fmt sạch.
 
 **Chưa kiểm**
 - Bấm thật vào biểu tượng trên thanh ở chế độ thật, nhất là ứng dụng im lặng; Win+0; chuột giữa; dấu vị trí khi có ứng dụng dùng thật.
 - Ứng dụng im lặng chưa có menu riêng cho tới khi nó mở lại lúc Obar đang chạy.
 
 **Taskbar Windows có mà Obar chưa có**
-- Giây trên đồng hồ, đồng hồ múi giờ khác, nút riêng của ứng dụng dưới hình xem trước.
+- Không còn mục nào đã biết.
 
 ## 0.2.0 (30-12-2026)
 Gộp cả việc đã định cho 0.1.1. Hàng "Đã ghim" trong Start: lúc đầu người dùng không muốn, sau đó đổi ý và yêu cầu thêm. Không lấy code của Smooth, chỉ đọc ghi chú phát hành.

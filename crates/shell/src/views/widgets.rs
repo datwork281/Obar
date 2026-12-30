@@ -514,7 +514,10 @@ fn app_windows(ui: &mut Ui, id: &str) {
                     None => ui.p.icon(g::MORE, at, 14.0, c.dim.alpha(seen)),
                 }
                 if !b.disabled {
-                    ui.spot(at, &b.name, 9.0, Act::Thumb(w.hwnd, b.id)).tip = Some(b.name.clone());
+                    // Some apps give their buttons only a picture.
+                    let words = !b.name.is_empty();
+                    let name = if words { b.name.clone() } else { tr("Button {}").replace("{}", &(n + 1).to_string()) };
+                    ui.spot(at, &name, 9.0, Act::Thumb(w.hwnd, b.id)).tip = words.then(|| b.name.clone());
                 }
             }
         }

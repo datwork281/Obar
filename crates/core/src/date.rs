@@ -101,6 +101,16 @@ pub fn clock(minutes: i64, h24: bool) -> String {
     }
 }
 
+/// The time of day with its seconds.
+pub fn clock_seconds(secs: i64, h24: bool) -> String {
+    let t = clock(minutes(secs), h24);
+    let s = format!(":{:02}", secs.rem_euclid(60));
+    match t.split_once(' ') {
+        Some((t, half)) => format!("{t}{s} {half}"),
+        None => t + &s,
+    }
+}
+
 /// `1:05`, `1:02:03`.
 pub fn countdown(secs: i64) -> String {
     let s = secs.max(0);
@@ -294,5 +304,10 @@ mod tests {
         assert_eq!(span(4 * 3600 + 13 * 60), "4h 13m");
         assert_eq!((span(0), span(4), span(59), span(61), exact(90)), ("0m".into(), "4s".into(), "59s".into(), "1m".into(), "1m 30s".into()));
         assert!(Date::parse("2026-02-30").is_none());
+    }
+    #[test]
+    fn seconds_stand_before_the_half_of_the_day() {
+        let t = 16 * 3600 + 5 * 60 + 9;
+        assert_eq!([clock_seconds(t, true), clock_seconds(t, false), clock_seconds(0, false)], ["16:05:09", "4:05:09 PM", "12:00:00 AM"]);
     }
 }

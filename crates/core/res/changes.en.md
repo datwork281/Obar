@@ -4,6 +4,8 @@
 - Win+B always shows all apps in the background.
 - The calendar above the quick settings keeps its size. The list shows the whole month, the timeline one week and more of the day. What does not fit in the list is counted, and a click shows it.
 - As on the Windows taskbar: Win+0 is the tenth app, a middle click reaches apps in the background, and a right click on the clock or on the sound and network icons leads to their settings. Point at them to see the full date, the network and the volume. A sign shows when an app uses your location.
+- The clock on the bar can show seconds, and up to three other cities can be told above the calendar and when you point at the clock. Both are under Settings, General.
+- The buttons some apps put under the picture of their window were missing. They are there now, also those that have only a picture.
 
 ## 0.2.0
 - A click on a notification opens the right conversation, also in Discord and many other apps.

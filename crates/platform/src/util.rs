@@ -74,6 +74,30 @@ pub fn to_local(utc: i64) -> i64 {
         ((out.dwHighDateTime as u64) << 32 | out.dwLowDateTime as u64) as i64 / 10_000_000 - EPOCH
     }
 }
+/// Seconds of the time in a zone, by the name Windows has for it. `None` when this version does not know it.
+pub fn zone_time(zone: &str, utc: i64) -> Option<i64> {
+    use windows::Win32::System::Time::{GetTimeZoneInformationForYear, DYNAMIC_TIME_ZONE_INFORMATION, TIME_ZONE_INFORMATION};
+    let mut d = DYNAMIC_TIME_ZONE_INFORMATION::default();
+    // The last one stays zero.
+    let room = d.TimeZoneKeyName.len() - 1;
+    for (to, from) in d.TimeZoneKeyName[..room].iter_mut().zip(zone.encode_utf16()) {
+        *to = from;
+    }
+    unsafe {
+        let t = ((utc + EPOCH) * 10_000_000) as u64;
+        let ft = FILETIME { dwLowDateTime: t as u32, dwHighDateTime: (t >> 32) as u32 };
+        let (mut s, mut l, mut out, mut z) = (SYSTEMTIME::default(), SYSTEMTIME::default(), FILETIME::default(), TIME_ZONE_INFORMATION::default());
+        FileTimeToSystemTime(&ft, &mut s).ok()?;
+        GetTimeZoneInformationForYear(s.wYear, Some(&d), &mut z).ok()?;
+        SystemTimeToTzSpecificLocalTime(Some(&z), &s, &mut l).ok()?;
+        SystemTimeToFileTime(&l, &mut out).ok()?;
+        Some(((out.dwHighDateTime as u64) << 32 | out.dwLowDateTime as u64) as i64 / 10_000_000 - EPOCH)
+    }
+}
+/// Until the clock shows another second, and a little more so that it surely does.
+pub fn next_second() -> u64 {
+    1003 - SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.subsec_millis() as u64)
+}
 pub fn local_now() -> i64 {
     to_local(now())
 }
@@ -571,5 +595,22 @@ mod tests {
     #[test]
     fn sums() {
         assert_eq!(super::sha256(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    }
+    #[test]
+    fn the_time_in_other_zones() {
+        // Noon in UTC on a day in January and one in July of 2026.
+        let (jan, jul) = (1_768_478_400, 1_784_116_800);
+        let ahead = |z: &str, t| super::zone_time(&format!("{z} Standard Time"), t).map(|l| (l - t) / 60);
+        assert_eq!([ahead("Tokyo", jan), ahead("Tokyo", jul)], [Some(540); 2]);
+        assert_eq!([ahead("GMT", jan), ahead("GMT", jul)], [Some(0), Some(60)]);
+        assert_eq!([ahead("Eastern", jan), ahead("Eastern", jul)], [Some(-300), Some(-240)]);
+        assert_eq!(ahead("AUS Eastern", jan), Some(660));
+        assert_eq!(ahead("Nepal", jan), Some(345));
+        assert_eq!(ahead("Nowhere", jan), None);
+        // Every city has a zone that every Windows 11 knows.
+        for c in smooth_core::clocks::CITIES {
+            let last = c.zones.last().unwrap();
+            assert!(super::zone_time(last, jan).is_some(), "{}: {last}", c.name);
+        }
     }
 }

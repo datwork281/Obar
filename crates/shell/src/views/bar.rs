@@ -518,18 +518,25 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             }
             let cal = st.cfg.general.calendar;
             let jalali = cal.is_jalali();
-            let now = if cal.is_dual() {
+            let mut now = if cal.is_dual() {
                 format!("{} · {}, {}", smooth_core::i18n::jalali_long_date(day), smooth_core::i18n::long_date(day), st.clock(minutes(st.now)))
             } else if jalali {
                 smooth_core::i18n::jalali_long_date(day) + ", " + &st.clock(minutes(st.now))
             } else {
                 smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now))
             };
+            for (name, ahead) in &st.cities {
+                let (time, apart) = st.city_time(*ahead);
+                now += &format!("\n{} {time}", tr(name));
+                if !apart.is_empty() {
+                    now += &format!(" ({apart})");
+                }
+            }
             let date_label = if jalali { smooth_core::i18n::jalali_short_date(day) } else { format!("{} {}", weekday_short(day.weekday()), day.d) };
             chunk(f, tr("Calendar"), now, Act::Toggle(What::Quick(Quick::Main)), Menu::Clock, &mut |f| {
                 f.text(&date_label, 13.0, 400, c.dim);
                 f.gap(7.0);
-                f.time(&st.clock(minutes(st.now)), 13.5, c.text);
+                f.time(&st.clock_now(), 13.5, c.text);
             });
             f.gap(6.0);
             return;

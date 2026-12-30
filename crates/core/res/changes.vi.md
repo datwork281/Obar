@@ -4,6 +4,8 @@
 - Win+B luôn hiện đủ ứng dụng chạy nền.
 - Lịch trên bảng cài đặt nhanh giữ nguyên cỡ. "Danh sách" hiện cả tháng; "Dòng thời gian" hiện một tuần và nhiều giờ trong ngày hơn. Việc nào không đủ chỗ thì có dòng cho biết còn bao nhiêu, bấm vào để xem.
 - Như thanh tác vụ Windows: Win+0 mở ứng dụng thứ mười, bấm chuột giữa vào ứng dụng chạy nền, bấm chuột phải vào đồng hồ hay biểu tượng âm thanh và mạng để tới cài đặt của chúng. Rê chuột vào để xem ngày đầy đủ, tên mạng và âm lượng. Có dấu báo khi ứng dụng dùng vị trí của bạn.
+- Đồng hồ trên thanh hiện được giây. Xem được giờ của tối đa ba thành phố khác, ngay trên lịch và khi rê chuột vào đồng hồ. Cả hai nằm ở Cài đặt, Chung.
+- Nút mà vài ứng dụng đặt dưới hình xem trước cửa sổ từng bị thiếu, nay hiện đủ, kể cả nút chỉ có hình.
 
 ## 0.2.0
 - Bấm vào thông báo thì ứng dụng mở đúng cuộc chat, kể cả Discord và nhiều ứng dụng khác.

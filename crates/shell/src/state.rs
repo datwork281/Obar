@@ -174,6 +174,8 @@ pub enum Field {
     Timer,
     WifiPassword,
     Town,
+    /// Another city for the clock.
+    City,
     Github,
     Calendar,
     Name,
@@ -363,6 +365,8 @@ pub enum Act {
     Reveal(String),
     Copy(String),
     Town(Town),
+    /// One more city for the clock.
+    City(&'static str),
     Set(Change),
     Autostart(bool),
     TodoToggleDoneFilter,
@@ -737,6 +741,8 @@ pub struct State {
     /// The calendars that could not be fetched.
     pub broken: Vec<String>,
     pub towns: Vec<Town>,
+    /// The other cities of the clock, by name, and how many seconds they are ahead.
+    pub cities: Vec<(&'static str, i64)>,
     pub events: Vec<Event>,
     pub todo_show_done: bool,
     /// Currently expanded task key (`"l:<idx>"`) in the To-do tab.
@@ -973,6 +979,7 @@ impl State {
             weather_at: None,
             broken: vec![],
             towns: vec![],
+            cities: vec![],
             listing: Default::default(),
             events: vec![],
             todo_show_done: false,
@@ -1071,6 +1078,35 @@ impl State {
     }
     pub fn clock(&self, minutes: i64) -> String {
         smooth_core::date::clock(minutes, self.h24())
+    }
+    /// On the bar, where it may tell the seconds.
+    pub fn clock_now(&self) -> String {
+        if self.cfg.general.seconds {
+            smooth_core::date::clock_seconds(self.now, self.h24())
+        } else {
+            self.clock(smooth_core::date::minutes(self.now))
+        }
+    }
+    /// The time in another city, and how far ahead it is: `+2 h`, `−13 h, yesterday`.
+    pub fn city_time(&self, ahead: i64) -> (String, String) {
+        use smooth_core::clocks;
+        let mut apart = clocks::ahead(ahead);
+        if !apart.is_empty() {
+            apart = smooth_core::i18n::tr("{} h").replace("{}", &apart);
+        }
+        match clocks::day_apart(self.now, ahead) {
+            1 => apart = format!("{apart}, {}", smooth_core::i18n::tr("Tomorrow").to_lowercase()),
+            -1 => apart = format!("{apart}, {}", smooth_core::i18n::tr("Yesterday").to_lowercase()),
+            _ => {}
+        }
+        (self.clock(smooth_core::date::minutes(self.now + ahead)), apart)
+    }
+    /// Look again where the clocks stand in the other cities. They change with the seasons, and not on the same day.
+    pub fn count_cities(&mut self) {
+        let now = os::util::now();
+        let here = os::util::to_local(now);
+        let ahead = |c: &'static smooth_core::clocks::City| c.zones.iter().find_map(|z| os::util::zone_time(z, now)).map(|t| (c.name, t - here));
+        self.cities = self.cfg.general.cities.iter().filter_map(|c| ahead(smooth_core::clocks::city(c)?)).collect();
     }
     pub fn draft(&self, f: Field) -> &str {
         self.drafts.get(&f).map_or("", |t| t.text.as_str())
