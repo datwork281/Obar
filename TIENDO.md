@@ -1,6 +1,6 @@
 # Tiến độ
 
-## 0.2.1 (30-12-2026), chưa phát hành
+## 0.2.1 (30-12-2026), đã phát hành
 **Đã làm**
 - Ứng dụng chạy nền: nhớ qua `background.json` (`core/background.rs`), hỏi Explorer cho ứng dụng im lặng (`platform/tray_find.rs`), hình thay thế, biểu tượng hai màu kiểu cũ, tên khi không có mô tả.
 - Win+B luôn hiện hàng ứng dụng chạy nền (`State::background_asked`).
