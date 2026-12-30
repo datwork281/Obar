@@ -113,7 +113,7 @@ Bấm vào Island để mở bảng chính, hoặc nhà hát khi đang có nhạ
 
 - Mạng, Wi-Fi, Bluetooth, đầu ra âm thanh, âm lượng từng ứng dụng, độ sáng.
 - Yên tĩnh, tập trung, sáng/tối, chụp hình, bộ chọn màu, đèn đêm.
-- Lịch nằm ngay bên dưới. Gõ câu như `bữa trưa 13:00` để thêm việc.
+- Lịch nằm ngay phía trên. Gõ câu như `bữa trưa 13:00` để thêm việc.
 - Nối được với lịch khác qua địa chỉ `.ics`. Bản tải gần nhất nằm trên máy, nên lịch và thời tiết hiện ngay khi mở app.
 
 ### Hiệu ứng cửa sổ

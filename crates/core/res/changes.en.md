@@ -5,7 +5,7 @@
 - Start opens faster and is calmer: all apps in one even grid, with the letters in a column on the right. Click a letter to go there.
 - Pin apps in Start: right-click an app, “Pin to Start”. Drag to change the order, or drop one app on another to make a folder.
 - Click Bluetooth headphones or speakers to connect or disconnect them. Night light switches in place.
-- Quick settings are tidier: “Network” is only there on a cable, and the volume of each app has one place.
+- Quick settings are tidier: “Network” is only there on a cable, and the volume of each app has one place. The calendar is now above them, so the switches are close to the bar and stay put.
 - “Tonight at 8:30” is 20:30. Timers understand `1h30`, `.5h` and `1:30:00`.
 - Login codes copied from Obar stay out of the clipboard history of Windows.
 - Fixed: Wi-Fi with a name in other letters or a key of 64 digits; “Sleep” on newer computers; settings lost while another program holds their file; copies missed while the clipboard is busy; dates taken for sums; files just made that were not found.

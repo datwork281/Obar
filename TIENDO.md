@@ -9,6 +9,7 @@ Gộp cả việc đã định cho 0.1.1. Hàng "Đã ghim" trong Start: lúc đ
 - Ghim trong Start: menu chuột phải, kéo xếp lại, thả lên nhau thành thư mục. Dùng lại code ghim và thư mục có sẵn của Smooth. Chưa chọn gì thì hiện các ghim của thanh Windows.
 - Sửa kèm: kéo ghim không ăn khi Island ở trên đỉnh; menu chuột phải của ứng dụng trong thư mục và ô gộp bấm không ăn; bỏ khỏi thư mục hoặc xóa thư mục làm mất ghim; ghim chết khi ứng dụng để số phiên bản trong đường dẫn (CapCut) được cập nhật; vị trí báo cho trình đọc màn hình bị cũ sau khi cuộn.
 - Cài đặt nhanh: ô "Mạng" chỉ khi cắm dây hoặc máy không có Wi-Fi; bấm thiết bị âm thanh Bluetooth để nối hoặc ngắt; đèn ngủ bật tắt tại chỗ, không được thì mở cài đặt Windows; âm lượng từng ứng dụng ở một chỗ.
+- Bảng cài đặt nhanh: lịch lên trên, cài đặt xuống dưới. Lịch co giãn theo số việc, các nút đứng yên.
 - Bấm thông báo: gọi đúng chương trình gửi (`reply::click`), không được thì đưa cửa sổ lên như trước.
 - Bảng tạm: `stash.bin` và ảnh khóa bằng DPAPI (`platform/vault.rs`); bỏ qua chữ giống mật khẩu, khóa (`core/secrets.rs`), có công tắc. Danh sách cũ được chuyển sang khi mở. Quay về 0.1.0 thì bản cũ không đọc được danh sách đã khóa.
 - Địa danh: `core/places.rs`, dữ liệu 234 KB làm bằng `makeplaces.py`. Nơi đã lưu được đổi tên, tọa độ giữ nguyên.

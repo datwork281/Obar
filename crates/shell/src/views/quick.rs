@@ -277,6 +277,14 @@ fn main(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
     // The same rule as in `size`, read back from the height it chose.
     let tight = st.cfg.home.calendar && a.h + 2.0 * PAD < least_with_calendar(st, main_height(st, ui.ctx)) - 0.5;
+    if st.cfg.home.calendar {
+        // The calendar takes what is left, so the settings stay where they are however much the day holds.
+        let below = main_height(st, ui.ctx) - 2.0 * PAD - if tight { SMALLS } else { 0.0 };
+        let settings = a.cut_bottom(below);
+        a.cut_bottom(12.0);
+        super::home::calendar(ui, a);
+        a = settings;
+    }
     for row in tiles(st).chunks(2) {
         for (t, r) in row.iter().zip(a.cut_top(WIDE).columns(row.len(), GAP)) {
             connection(ui, r, *t);
@@ -327,10 +335,6 @@ fn main(ui: &mut Ui, mut a: Rect) {
         ui.p.icon(g::MIC, foot.cut_left(20.0), 14.0, c.warn);
         foot.cut_left(6.0);
         ui.text(&tr("{} is listening").replace("{}", &st.app_name(m)), foot, 12.5, 400, c.dim);
-    }
-    if st.cfg.home.calendar {
-        a.cut_top(12.0);
-        super::home::calendar(ui, a);
     }
 }
 

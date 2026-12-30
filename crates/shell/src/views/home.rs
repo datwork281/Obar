@@ -237,7 +237,7 @@ pub fn draw(ui: &mut Ui) {
     }
 }
 
-/// How high the calendar under the quick settings wants to be.
+/// How high the calendar above the quick settings wants to be.
 /// The head, the names of the days and the weeks shown.
 pub(super) fn calendar_grid_height(st: &State) -> f32 {
     34.0 + 22.0 + weeks(st) as f32 * 38.0 + 8.0

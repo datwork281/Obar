@@ -5,7 +5,7 @@
 - Start mở nhanh và gọn hơn: mọi ứng dụng nằm trong một lưới đều, chữ cái dồn về một cột bên phải. Bấm một chữ để tới đó.
 - Ghim ứng dụng trong Start: bấm chuột phải vào ứng dụng, chọn "Ghim vào Start". Kéo để xếp lại, thả ứng dụng này lên ứng dụng kia để tạo thư mục.
 - Bấm vào tai nghe hay loa Bluetooth để kết nối hoặc ngắt. Đèn ngủ bật tắt ngay tại chỗ.
-- Cài đặt nhanh gọn hơn: ô "Mạng" chỉ còn khi cắm dây, âm lượng từng ứng dụng ở một chỗ.
+- Cài đặt nhanh gọn hơn: ô "Mạng" chỉ còn khi cắm dây, âm lượng từng ứng dụng ở một chỗ. Lịch chuyển lên trên, các nút nằm dưới, gần thanh và luôn đứng yên một chỗ.
 - "Tối nay lúc 8:30" là 20:30. Hẹn giờ hiểu `1h30`, `.5h` và `1:30:00`.
 - Mã đăng nhập chép từ Obar không vào lịch sử bảng tạm của Windows.
 - Sửa: Wi-Fi có tên tiếng Việt hoặc khóa 64 ký tự; "Ngủ" trên máy đời mới; cài đặt bị mất khi chương trình khác giữ tệp; thứ vừa chép bị bỏ sót khi bảng tạm bận; ngày tháng bị đem ra tính; tệp mới tạo không tìm thấy.
