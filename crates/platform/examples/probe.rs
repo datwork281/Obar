@@ -134,7 +134,7 @@ fn main() {
             // Takes the icons for a while, ends, and begins again with what it had kept.
             "tray" => {
                 let mut kept = vec![];
-                for (round, time) in [("first", 12_000), ("again, at once", 400)] {
+                for (round, time) in [("first", 12_000), ("again, at once", 1500)] {
                     let (tx, rx) = std::sync::mpsc::channel();
                     tray::start(
                         std::mem::take(&mut kept),

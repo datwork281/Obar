@@ -803,3 +803,4 @@ Vientiane = Viêng Chăn
 Warsaw = Warszawa
 Mexico City = Thành phố Mexico
 Lisbon = Lisboa
+Open {} = Mở {}

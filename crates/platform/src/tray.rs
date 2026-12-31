@@ -36,6 +36,8 @@ pub struct Icon {
     pub name: String,
     /// The process of an icon we only know from Explorer; 0 for one the program told us about.
     found: u32,
+    /// Its program has put another one in its place and forgotten to take this one away.
+    stale: bool,
 }
 
 impl Icon {
@@ -48,8 +50,8 @@ impl Icon {
         (self.program, self.name) = (path.to_owned(), crate::wins::describe(path));
     }
     fn alive(&self) -> bool {
-        // The window of a found one is only the likeliest.
-        crate::wins::exists(self.hwnd) || self.found != 0 && crate::util::process_path(self.found).is_some_and(|p| p == self.program)
+        // The window of one found by its GUID is only the likeliest.
+        crate::wins::exists(self.hwnd) || self.found != 0 && self.guid != 0 && crate::util::process_path(self.found).is_some_and(|p| p == self.program)
     }
     /// What has to be known again after a restart, without what changes all the time.
     fn mark(&self) -> Mark {
@@ -91,10 +93,11 @@ impl Icon {
             program: crate::util::process_path(process).unwrap_or_default(),
             name: k.name.clone(),
             found: 0,
+            stale: false,
         })
     }
     pub fn available(&self) -> bool {
-        !self.hidden && !self.of_windows() && self.image.is_some()
+        !self.hidden && !self.stale && !self.of_windows() && self.image.is_some()
     }
 
     /// Volume, network, battery and notifications, which Windows itself puts there.
@@ -221,6 +224,34 @@ const MODIFY: u32 = 1;
 const DELETE: u32 = 2;
 const SETVERSION: u32 = 4;
 
+/// The same picture? One that was kept in a file comes back with colours a little off where it is see-through.
+fn alike(a: &Option<std::sync::Arc<Pixels>>, b: &Option<std::sync::Arc<Pixels>>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => (a.w, a.h) == (b.w, b.h) && a.bgra.iter().zip(&b.bgra).all(|(x, y)| x.abs_diff(*y) <= 4),
+        _ => false,
+    }
+}
+/// Some programs, such as Intel Graphics Software, add an icon with a new number each time they hear of a new taskbar and
+/// leave the old one behind. Icons of one window that look and read the same are one; only the last is alive.
+/// `spoke`: the icon its program has just said something about.
+fn settle(list: &mut [Icon], spoke: Option<usize>) {
+    for i in 0..list.len() {
+        let a = &list[i];
+        if a.guid != 0 {
+            continue;
+        }
+        let stale = if a.found != 0 {
+            // The number noted in Windows is an old one, too.
+            list.iter().any(|b| b.found == 0 && b.answers() && b.guid == 0 && b.hwnd == a.hwnd)
+        } else {
+            let same = |b: &Icon| b.found == 0 && b.guid == 0 && !b.hidden && (b.hwnd, b.callback) == (a.hwnd, a.callback) && b.tip == a.tip && alike(&b.image, &a.image);
+            let replaced = a.answers() && !a.tip.is_empty() && a.image.is_some() && list[i + 1..].iter().any(same);
+            replaced || a.stale && spoke != Some(i)
+        };
+        list[i].stale = stale;
+    }
+}
+
 /// Apply a request. Returns whether the list changed, or `None` if there was no such icon.
 fn apply(list: &mut Vec<Icon>, r: &Request, image: impl Fn(isize) -> Option<Pixels>, removed: impl FnOnce(Icon)) -> Option<bool> {
     let by_guid = r.flags & NIF_GUID.0 != 0 && r.guid != 0;
@@ -228,7 +259,14 @@ fn apply(list: &mut Vec<Icon>, r: &Request, image: impl Fn(isize) -> Option<Pixe
     let at = list.iter().position(|i| i.matches(guid, r.hwnd, r.uid));
     match r.what {
         DELETE => at.map(|i| {
-            removed(list.remove(i));
+            let gone = list.remove(i);
+            if gone.guid == 0 && !gone.stale {
+                // The one before it was not the forgotten one after all.
+                if let Some(o) = list.iter_mut().rev().find(|o| o.stale && o.found == 0 && o.hwnd == gone.hwnd && o.tip == gone.tip) {
+                    o.stale = false;
+                }
+            }
+            removed(gone);
             true
         }),
         SETVERSION => at.map(|i| {
@@ -267,6 +305,7 @@ fn apply(list: &mut Vec<Icon>, r: &Request, image: impl Fn(isize) -> Option<Pixe
             if r.flags & NIF_STATE.0 != 0 && r.mask & NIS_HIDDEN.0 != 0 {
                 o.hidden = r.state & NIS_HIDDEN.0 != 0;
             }
+            settle(list, Some(i));
             Some(before != list[i] || at.is_none())
         }
         _ => Some(false),
@@ -394,6 +433,7 @@ impl Host {
                 None => {}
             }
         }
+        settle(&mut self.icons, None);
         new
     }
 }
@@ -692,10 +732,10 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                     if host.search.tick(!host.front.strangers.is_empty(), host.icons.iter().filter(blank).map(|i| (i.hwnd, i.uid))) {
                         search(host.icons.iter().filter(blank).cloned().collect());
                     }
-                    let marks: Vec<Mark> = host.icons.iter().filter(|i| i.found == 0).map(Icon::mark).collect();
+                    let marks: Vec<Mark> = host.icons.iter().filter(|i| i.found == 0 && !i.stale).map(Icon::mark).collect();
                     if marks != host.kept {
                         host.kept = marks;
-                        keep = Some((host.post.clone(), host.icons.iter().filter(|i| i.found == 0).map(Icon::keep).collect()));
+                        keep = Some((host.post.clone(), host.icons.iter().filter(|i| i.found == 0 && !i.stale).map(Icon::keep).collect()));
                     }
                     if first == Some(h) {
                         ask.append(&mut host.front.strangers);
@@ -755,6 +795,7 @@ pub fn start(kept: Vec<Kept>, post: Post<Event>, said: Post<crate::marks::Said>)
             let host = host.as_mut()?;
             host.restart.bar = bar;
             host.icons = back;
+            settle(&mut host.icons, None);
             (!host.icons.is_empty()).then(|| (host.post.clone(), host.icons.clone()))
         });
         if let Some((p, i)) = told {
@@ -883,6 +924,50 @@ mod tests {
         assert_eq!(go(&mut l, wire(MODIFY, 7, 4, "Zażółć")), Some(false), "same tip, nothing to redraw");
         assert_eq!(go(&mut l, wire(DELETE, 7, 0, "")), Some(true));
         assert!(l.is_empty());
+    }
+    #[test]
+    fn an_icon_left_behind_by_its_program_is_not_shown() {
+        // As Intel Graphics Software does: 1, then 2 without taking 1 away, then 3, 3 away, 4.
+        let picture = |_| Some(Pixels { w: 1, h: 1, bgra: vec![9; 4] });
+        let mut l = vec![];
+        let go = |l: &mut Vec<Icon>, what, uid, tip: &str| apply(l, &parse(&wire(what, uid, NIF_MESSAGE.0 | NIF_ICON.0 | NIF_TIP.0, tip)).unwrap(), picture, drop);
+        let seen = |l: &[Icon]| l.iter().filter(|i| i.available()).map(|i| i.uid).collect::<Vec<_>>();
+        go(&mut l, ADD, 1, "Intel");
+        go(&mut l, ADD, 2, "Intel");
+        assert_eq!(seen(&l), [2]);
+        go(&mut l, ADD, 3, "Intel");
+        go(&mut l, DELETE, 3, "");
+        assert_eq!(seen(&l), [2], "one is always left");
+        go(&mut l, ADD, 4, "Intel");
+        assert_eq!(seen(&l), [4]);
+        // What it says later is about the last one, and does not bring the others back.
+        assert_eq!(go(&mut l, MODIFY, 4, "Intel: update"), Some(true));
+        assert_eq!(seen(&l), [4]);
+        // Several that differ belong together, as those of a program that shows temperatures.
+        go(&mut l, ADD, 5, "41 °C");
+        assert_eq!(seen(&l), [4, 5]);
+        // One that was taken for forgotten and speaks again is there after all.
+        go(&mut l, MODIFY, 1, "Another");
+        assert_eq!(seen(&l), [1, 4, 5]);
+        // The number Windows has noted down is no second icon.
+        let mut host = Host { icons: l, post: std::sync::Arc::new(|_| {}), restart: Default::default(), front: Default::default(), kept: vec![], search: Default::default() };
+        host.take_in(vec![Icon { hwnd: -256, uid: 9, found: 5, image: picture(0).map(Into::into), ..Default::default() }]);
+        assert_eq!(seen(&host.icons), [1, 4, 5]);
+    }
+    #[test]
+    fn a_picture_is_known_again_after_it_was_kept() {
+        unsafe {
+            let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
+        }
+        // Every strength of see-through, with colours that do not come out even.
+        let bgra: Vec<u8> = (0..=255u32).flat_map(|a| [(a * 37 / 100) as u8, (a * 201 / 255) as u8, (a * 3 / 7) as u8, a as u8]).collect();
+        let p = Pixels { w: 16, h: 16, bgra };
+        let back = image::decode(&image::png(&p).unwrap(), 0).unwrap();
+        let some = |p: &Pixels| Some(std::sync::Arc::new(p.clone()));
+        assert!(alike(&some(&p), &some(&back)));
+        let mut other = p.clone();
+        other.bgra[1020] ^= 0x40;
+        assert!(!alike(&some(&p), &some(&other)) && !alike(&some(&p), &None) && !alike(&None, &None));
     }
     #[test]
     fn looks_again_only_when_something_is_new() {

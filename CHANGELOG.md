@@ -3,6 +3,10 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Obar: what they will notice, in plain words.
 
+## 0.2.2
+- A click on the NVIDIA icon among the apps in the background opens the NVIDIA App. The menu of icons that cannot be reached any other way now has “Open” in it.
+- The icon of Intel Graphics Software no longer multiplies over time.
+
 ## 0.2.1
 - Every app in the background is there again. Some do not send their icon a second time when Obar starts after them, such as NVIDIA, Creative Cloud and the Riot Client. Obar now asks Windows for them and remembers them.
 - Apps without an icon of their own in the background show that of the program, and without a description its name.

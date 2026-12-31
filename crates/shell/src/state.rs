@@ -1146,6 +1146,12 @@ impl State {
         let who: Vec<String> = self.notes.iter().map(|n| self.who(n)).collect();
         smooth_core::alerts::rows(&who, self.open_sender.as_deref())
     }
+    /// The app behind an icon whose program cannot be told about clicks.
+    pub fn tray_app(&self, t: &os::tray::Icon) -> Option<&os::apps::App> {
+        use smooth_core::background::{is_app, stands_for};
+        let own = self.apps.iter().find(|a| !t.program.is_empty() && a.target.eq_ignore_ascii_case(&t.program));
+        own.or_else(|| stands_for(&t.program).iter().find_map(|w| self.apps.iter().find(|a| is_app(w, &a.id))))
+    }
     pub fn app_name(&self, id: &str) -> String {
         if let Some(a) = self.app(id) {
             return a.name.clone();

@@ -63,9 +63,33 @@ pub fn is_program(noted: &str, path: &str) -> bool {
     }
 }
 
+/// The apps to open for a program that only keeps an icon for them, by the names Windows knows them by. The first that is
+/// there is the one. A `!` at the end stands for whatever comes after it.
+pub fn stands_for(program: &str) -> &'static [&'static str] {
+    let file = program.rsplit('\\').next().unwrap_or(program).to_lowercase();
+    match file.as_str() {
+        "nvcontainer.exe" | "nvdisplay.container.exe" => &["com.nvidia.nvapp", "NVIDIACorp.NVIDIAControlPanel_56jybvy8sckqj!"],
+        _ => &[],
+    }
+}
+pub fn is_app(wanted: &str, id: &str) -> bool {
+    match wanted.strip_suffix('!') {
+        Some(package) => id.split_once('!').is_some_and(|(p, _)| p.eq_ignore_ascii_case(package)),
+        None => id.eq_ignore_ascii_case(wanted),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_icon_opens_the_app_it_is_there_for() {
+        let of = |p: &str, id: &str| stands_for(p).iter().any(|w| is_app(w, id));
+        let nv = r"C:\Program Files\NVIDIA Corporation\NvContainer\NvContainer.exe";
+        assert!(of(nv, "com.nvidia.nvapp") && of("NVDisplay.Container.exe", "NVIDIACorp.NVIDIAControlPanel_56jybvy8sckqj!NVIDIACorp.NVIDIAControlPanel"));
+        assert!(!of(nv, "com.nvidia.nvapp2") && !of(nv, "NVIDIACorp.NVIDIAControlPanel_56jybvy8sckqj") && !of(r"C:\zalo.exe", "com.nvidia.nvapp"));
+    }
 
     #[test]
     fn a_number_used_again_is_another_program() {

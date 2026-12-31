@@ -317,7 +317,10 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
         Menu::Tray(pid, key) => {
             let (glyph, label) = if st.cfg.bar.tray_pins.contains(key) { (g::UNPIN, tr("Unpin from the bar")) } else { (g::PIN, tr("Pin to the bar")) };
             let mut rows = vec![i(glyph, label, super::quick::toggle_pin(key.clone()))];
-            if st.tray.iter().any(|t| t.pin_key == *key && !t.answers()) {
+            if let Some(t) = st.tray.iter().find(|t| t.pin_key == *key && !t.answers()) {
+                if let Some(a) = st.tray_app(t) {
+                    rows.insert(0, i(g::WINDOW, &tr("Open {}").replace("{}", &a.name), Act::App(a.id.clone())));
+                }
                 rows.push(i(g::INFO, tr("Restart it for its own menu"), Act::None));
             }
             if let Some(pid) = pid {

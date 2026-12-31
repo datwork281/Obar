@@ -1,5 +1,18 @@
 # Tiến độ
 
+## 0.2.2 (31-12-2026), chưa phát hành
+**Đã làm**
+- NVIDIA: biểu tượng thuộc `nvcontainer.exe`, không phải NVIDIA App, nên không biết mở gì. Nay có bảng `background::stands_for`; menu của Obar có thêm "Mở …".
+- Intel: mỗi lần nghe `TaskbarCreated`, app Intel thêm biểu tượng số mới mà quên xóa số cũ. Windows cũng giữ bản thừa. Obar nay chỉ hiện bản mới nhất (`tray::settle`).
+
+**Đã kiểm**
+- Tạo lại được lỗi Intel trên máy thật. `probe tray`: giữ 4 biểu tượng Intel, chỉ hiện 1, cả sau khi mở lại.
+- NVIDIA App có trong danh sách ứng dụng để mở.
+- 441 test qua, 19 bị bỏ qua. Clippy và fmt sạch.
+
+**Chưa kiểm**
+- Bấm thật vào biểu tượng NVIDIA trên thanh.
+
 ## 0.2.1 (30-12-2026), đã phát hành
 **Đã làm**
 - Ứng dụng chạy nền: nhớ qua `background.json` (`core/background.rs`), hỏi Explorer cho ứng dụng im lặng (`platform/tray_find.rs`), hình thay thế, biểu tượng hai màu kiểu cũ, tên khi không có mô tả.

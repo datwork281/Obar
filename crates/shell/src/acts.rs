@@ -897,7 +897,7 @@ impl App {
         if let (Some(t), Some(screen)) = (self.st.tray.get(i).cloned(), self.screen(at.monitor)) {
             if !t.answers() {
                 // Its program has not said how to tell it. What can be done without it: bring it forward, or our own menu.
-                let app = self.st.apps.iter().find(|a| !t.program.is_empty() && a.target.eq_ignore_ascii_case(&t.program)).map(|a| a.id.clone());
+                let app = self.st.tray_app(&t).map(|a| a.id.clone());
                 return match (c, app) {
                     (tray::Click::Double | tray::Click::Middle, _) => {}
                     (tray::Click::Left, Some(id)) => self.app(&id, at.monitor),
