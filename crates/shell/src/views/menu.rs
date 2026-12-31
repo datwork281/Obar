@@ -315,10 +315,11 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             i(g::POWER, tr("Shut down"), Act::Session(Session::ShutDown)),
         ],
         Menu::Tray(pid, key) => {
-            let (glyph, label) = if st.cfg.bar.tray_pins.contains(key) { (g::UNPIN, tr("Unpin from the bar")) } else { (g::PIN, tr("Pin to the bar")) };
-            let mut rows = vec![i(glyph, label, super::quick::toggle_pin(key.clone()))];
-            if let Some(t) = st.tray.iter().find(|t| t.pin_key == *key && !t.answers()) {
-                if let Some(a) = st.tray_app(t) {
+            let pin = st.tray_pin(key);
+            let (glyph, label) = if pin.is_some() { (g::UNPIN, tr("Unpin from the bar")) } else { (g::PIN, tr("Pin to the bar")) };
+            let mut rows = vec![i(glyph, label, super::quick::toggle_pin(pin.unwrap_or(key).to_owned()))];
+            if let Some(t) = st.tray.iter().find(|t| t.available() && t.pin_key == *key && !t.answers()) {
+                if let Some((a, _)) = st.tray_app(t) {
                     rows.insert(0, i(g::WINDOW, &tr("Open {}").replace("{}", &a.name), Act::App(a.id.clone())));
                 }
                 rows.push(i(g::INFO, tr("Restart it for its own menu"), Act::None));

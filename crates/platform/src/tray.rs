@@ -8,6 +8,7 @@ use std::cell::RefCell;
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
@@ -38,6 +39,33 @@ pub struct Icon {
     found: u32,
     /// Its program has put another one in its place and forgotten to take this one away.
     stale: bool,
+    /// Explorer had it and has it no more: its program took it away without our hearing of it.
+    gone: bool,
+    watch: Watch,
+}
+/// What is noted about an icon to judge whether it is still there. Changes nothing about how it looks.
+#[derive(Clone, Debug, Default)]
+struct Watch {
+    /// The process of its window.
+    pid: u32,
+    /// Counts up with each new icon.
+    serial: u32,
+    /// When it came, and when its program last said something about it. Not in this session if empty.
+    born: Option<Instant>,
+    said: Option<Instant>,
+    /// The one that took its place.
+    by: Option<u32>,
+    /// Its program adds another one each time it is asked.
+    repeats: bool,
+    /// Explorer has said that it has it.
+    seen: bool,
+    /// How often in a row Explorer said something else than what we think.
+    odd: u8,
+}
+impl PartialEq for Watch {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
 }
 
 impl Icon {
@@ -71,6 +99,7 @@ impl Icon {
             tip: self.tip.clone(),
             process,
             born: born(process),
+            repeats: self.watch.repeats,
             picture: self.image.as_ref().and_then(|p| image::png(p).ok()).map(|b| hex(&b)).unwrap_or_default(),
         }
     }
@@ -92,12 +121,12 @@ impl Icon {
             version: k.version,
             program: crate::util::process_path(process).unwrap_or_default(),
             name: k.name.clone(),
-            found: 0,
-            stale: false,
+            watch: Watch { pid: process, repeats: k.repeats, ..Default::default() },
+            ..Default::default()
         })
     }
     pub fn available(&self) -> bool {
-        !self.hidden && !self.stale && !self.of_windows() && self.image.is_some()
+        !self.hidden && !self.stale && !self.gone && !self.of_windows() && self.image.is_some()
     }
 
     /// Volume, network, battery and notifications, which Windows itself puts there.
@@ -105,6 +134,17 @@ impl Icon {
         (0x7820_AE73..=0x7820_AE76).contains(&(self.guid as u32))
     }
 
+    /// Worth keeping for the next start.
+    fn lasts(&self) -> bool {
+        self.found == 0 && !self.stale && !self.gone
+    }
+    fn same_owner(&self, o: &Icon) -> bool {
+        self.hwnd == o.hwnd || self.watch.pid != 0 && self.watch.pid == o.watch.pid
+    }
+    /// Do they look and read the same?
+    fn twin(&self, o: &Icon) -> bool {
+        self.hwnd == o.hwnd && self.guid == 0 && o.guid == 0 && self.callback == o.callback && !self.tip.is_empty() && self.tip == o.tip && alike(&self.image, &o.image)
+    }
     fn matches(&self, guid: u128, hwnd: isize, uid: u32) -> bool {
         if guid != 0 {
             self.guid == guid
@@ -125,8 +165,9 @@ fn born(process: u32) -> u64 {
 type Mark = (isize, u32, u128, u32, u32, bool, bool);
 
 fn new_icon(r: &Request, by_guid: bool) -> Icon {
-    let mut i = Icon { hwnd: r.hwnd, uid: r.uid, guid: if by_guid { r.guid } else { 0 }, ..Default::default() };
-    if let Some(path) = crate::util::process_path(window_pid(r.hwnd)) {
+    let pid = window_pid(r.hwnd);
+    let mut i = Icon { hwnd: r.hwnd, uid: r.uid, guid: if by_guid { r.guid } else { 0 }, watch: Watch { pid, ..Default::default() }, ..Default::default() };
+    if let Some(path) = crate::util::process_path(pid) {
         i.of(&path, by_guid);
     } else if by_guid {
         i.pin_key = format!("guid:{:032x}", r.guid);
@@ -231,27 +272,6 @@ fn alike(a: &Option<std::sync::Arc<Pixels>>, b: &Option<std::sync::Arc<Pixels>>)
         _ => false,
     }
 }
-/// Some programs, such as Intel Graphics Software, add an icon with a new number each time they hear of a new taskbar and
-/// leave the old one behind. Icons of one window that look and read the same are one; only the last is alive.
-/// `spoke`: the icon its program has just said something about.
-fn settle(list: &mut [Icon], spoke: Option<usize>) {
-    for i in 0..list.len() {
-        let a = &list[i];
-        if a.guid != 0 {
-            continue;
-        }
-        let stale = if a.found != 0 {
-            // The number noted in Windows is an old one, too.
-            list.iter().any(|b| b.found == 0 && b.answers() && b.guid == 0 && b.hwnd == a.hwnd)
-        } else {
-            let same = |b: &Icon| b.found == 0 && b.guid == 0 && !b.hidden && (b.hwnd, b.callback) == (a.hwnd, a.callback) && b.tip == a.tip && alike(&b.image, &a.image);
-            let replaced = a.answers() && !a.tip.is_empty() && a.image.is_some() && list[i + 1..].iter().any(same);
-            replaced || a.stale && spoke != Some(i)
-        };
-        list[i].stale = stale;
-    }
-}
-
 /// Apply a request. Returns whether the list changed, or `None` if there was no such icon.
 fn apply(list: &mut Vec<Icon>, r: &Request, image: impl Fn(isize) -> Option<Pixels>, removed: impl FnOnce(Icon)) -> Option<bool> {
     let by_guid = r.flags & NIF_GUID.0 != 0 && r.guid != 0;
@@ -259,14 +279,7 @@ fn apply(list: &mut Vec<Icon>, r: &Request, image: impl Fn(isize) -> Option<Pixe
     let at = list.iter().position(|i| i.matches(guid, r.hwnd, r.uid));
     match r.what {
         DELETE => at.map(|i| {
-            let gone = list.remove(i);
-            if gone.guid == 0 && !gone.stale {
-                // The one before it was not the forgotten one after all.
-                if let Some(o) = list.iter_mut().rev().find(|o| o.stale && o.found == 0 && o.hwnd == gone.hwnd && o.tip == gone.tip) {
-                    o.stale = false;
-                }
-            }
-            removed(gone);
+            removed(list.remove(i));
             true
         }),
         SETVERSION => at.map(|i| {
@@ -288,6 +301,7 @@ fn apply(list: &mut Vec<Icon>, r: &Request, image: impl Fn(isize) -> Option<Pixe
             if r.hwnd != 0 {
                 // Now that it speaks for itself, its window is known.
                 (o.hwnd, o.uid, o.found) = (r.hwnd, r.uid, 0);
+                o.watch.pid = window_pid(r.hwnd);
             }
             if r.flags & NIF_MESSAGE.0 != 0 {
                 o.callback = r.callback;
@@ -305,7 +319,6 @@ fn apply(list: &mut Vec<Icon>, r: &Request, image: impl Fn(isize) -> Option<Pixe
             if r.flags & NIF_STATE.0 != 0 && r.mask & NIS_HIDDEN.0 != 0 {
                 o.hidden = r.state & NIS_HIDDEN.0 != 0;
             }
-            settle(list, Some(i));
             Some(before != list[i] || at.is_none())
         }
         _ => Some(false),
@@ -417,8 +430,151 @@ struct Host {
     /// What was given out to be kept.
     kept: Vec<Mark>,
     search: Search,
+    calls: Calls,
+    /// The last number given to an icon.
+    serial: u32,
+}
+/// When programs were last told that there is a new taskbar. Those that number their icons anew do it then.
+#[derive(Default)]
+struct Calls {
+    all: Option<Instant>,
+    of: Vec<(u32, Instant)>,
+}
+impl Calls {
+    /// What comes this long after it is the answer.
+    const ANSWER: Duration = Duration::from_secs(10);
+    fn one(&mut self, pid: u32, now: Instant) {
+        self.of.retain(|(p, t)| *p != pid && now.saturating_duration_since(*t) < Self::ANSWER);
+        self.of.push((pid, now));
+    }
+    fn last(&self, pid: u32) -> Option<Instant> {
+        self.of.iter().filter(|(p, _)| *p == pid).map(|(_, t)| *t).chain(self.all).max()
+    }
+}
+/// What names an icon.
+type Name = (isize, u32, u128);
+/// What came of a look at Explorer.
+struct Look {
+    at: Instant,
+    icons: Vec<Icon>,
+    /// Which of ours it has. Nothing if it does not answer at all.
+    has: Vec<(Name, bool)>,
 }
 impl Host {
+    fn new(post: Post<Event>) -> Self {
+        Host { icons: vec![], post, restart: Default::default(), front: Default::default(), kept: vec![], search: Default::default(), calls: Default::default(), serial: 0 }
+    }
+    /// A program says something. `through`: whether Explorer took it. Returns the same as `apply`.
+    fn hear(&mut self, r: &Request, through: bool, now: Instant, image: impl Fn(isize) -> Option<Pixels>, pid: impl Fn(isize) -> u32) -> Option<bool> {
+        let guid = if r.flags & NIF_GUID.0 != 0 { r.guid } else { 0 };
+        let find = |v: &[Icon]| v.iter().position(|i| i.matches(guid, r.hwnd, r.uid));
+        let old = find(&self.icons);
+        // Explorer has forgotten this one, and so its program is to add it again.
+        if !through && r.what == MODIFY && old.is_some_and(|i| self.icons[i].gone) {
+            return None;
+        }
+        let restart = &mut self.restart;
+        let mut changed = apply(&mut self.icons, r, image, |i| restart.remember(&i, pid))?;
+        if let Some(i) = find(&self.icons).filter(|_| r.what <= MODIFY) {
+            let o = &mut self.icons[i];
+            changed |= o.gone;
+            (o.gone, o.watch.odd, o.watch.said) = (false, 0, Some(now));
+            o.watch.seen |= through;
+            if old.is_none() || r.what == ADD && o.watch.by.is_some() {
+                self.serial += 1;
+                (o.watch.serial, o.watch.born, o.watch.by) = (self.serial, Some(now), None);
+            }
+            self.replace(i);
+        }
+        Some(self.settle() || changed)
+    }
+    /// Some programs, such as Intel Graphics Software, add an icon with a new number each time they hear of a new taskbar and
+    /// leave the old one behind. Those this one stands in for, although it may look different, are noted here.
+    fn replace(&mut self, i: usize) {
+        let n = self.icons[i].clone();
+        // The one whose place was taken has changed: it was not forgotten.
+        if let Some(by) = n.watch.by {
+            if !self.icons.iter().any(|o| o.watch.serial == by && o.twin(&n)) {
+                self.icons[i].watch.by = None;
+            }
+            return;
+        }
+        if n.hidden || !n.answers() {
+            return;
+        }
+        let call = self.calls.last(n.watch.pid).filter(|c| n.watch.born.is_some_and(|b| b >= *c && b - *c < Calls::ANSWER));
+        let Some(call) = call else { return };
+        for (j, o) in self.icons.iter_mut().enumerate() {
+            if j == i || o.found != 0 || o.stale || o.watch.serial >= n.watch.serial || !o.same_owner(&n) || o.callback != n.callback {
+                continue;
+            }
+            // Asked for its icons, it has given this one and said nothing about the other.
+            if o.watch.said.is_none_or(|s| s < call) && (!n.tip.is_empty() && o.tip == n.tip || alike(&o.image, &n.image)) {
+                o.watch.by = Some(n.watch.serial);
+            }
+        }
+    }
+    /// Who is shown, now that something has changed. Whoever took the place of another has to be there itself.
+    fn settle(&mut self) -> bool {
+        let there: Vec<u32> = self.icons.iter().filter(|i| !i.gone && !i.hidden).map(|i| i.watch.serial).collect();
+        let free = |i: &Icon| i.found == 0 && !i.gone && !i.hidden && i.answers() && i.watch.by.is_none_or(|b| !there.contains(&b));
+        // Of several that look the same only the last is meant, and it stays so when that one changes.
+        for i in 0..self.icons.len() {
+            let a = &self.icons[i];
+            let newer = self.icons.iter().filter(|b| b.watch.serial > a.watch.serial && free(a) && free(b) && a.twin(b)).map(|b| b.watch.serial).max();
+            if newer.is_some() {
+                self.icons[i].watch.by = newer;
+            }
+        }
+        let repeating: Vec<u32> = self.icons.iter().filter_map(|i| i.watch.by).collect();
+        let speaks: Vec<isize> = self.icons.iter().filter(|i| i.found == 0 && i.guid == 0 && i.answers() && !i.gone).map(|i| i.hwnd).collect();
+        let mut new = false;
+        for i in &mut self.icons {
+            // The number Windows has noted down can be an old one, too.
+            let stale = i.watch.by.is_some_and(|b| there.contains(&b)) || i.found != 0 && i.guid == 0 && speaks.contains(&i.hwnd);
+            i.watch.repeats |= repeating.contains(&i.watch.serial);
+            new |= stale != i.stale;
+            i.stale = stale;
+        }
+        new
+    }
+    /// Explorer always knows what is there. Messages get lost, and programs forget to say that an icon has gone.
+    /// What it never had is left alone: it may have been away when the icon came.
+    fn check(&mut self, look: &Look) -> bool {
+        let mut new = false;
+        self.icons.retain_mut(|i| {
+            let Some((_, has)) = look.has.iter().find(|(n, _)| *n == (i.hwnd, i.uid, i.guid)) else { return true };
+            // Something was said meanwhile, so this is no news any more.
+            if i.watch.said.is_some_and(|s| s >= look.at) {
+                return true;
+            }
+            // It has hidden ones as well, and does not say which those are.
+            if *has != i.gone || !*has && !i.watch.seen {
+                (i.watch.odd, i.watch.seen) = (0, i.watch.seen || *has);
+                return true;
+            }
+            i.watch.odd += 1;
+            // Once may be a matter of the moment.
+            if i.watch.odd < 2 {
+                return true;
+            }
+            i.watch.odd = 0;
+            new = true;
+            i.gone = !*has;
+            if i.gone {
+                // Another one may have come in its place.
+                find::forget(owner_pid(i));
+                self.search.soon = Some(self.search.ticks + 1);
+            }
+            // Those only known from Explorer are found again if they come back.
+            i.found == 0 || !i.gone
+        });
+        self.settle() || new
+    }
+    /// The programs that need not be asked: they have just spoken.
+    fn spoken(&self) -> Vec<u32> {
+        self.icons.iter().filter(|i| i.found == 0 && i.watch.said.is_some()).map(|i| i.watch.pid).filter(|p| *p != 0).collect()
+    }
     /// Icons from Explorer, for programs that have told us nothing, and pictures for those that sent none.
     fn take_in(&mut self, found: Vec<Icon>) -> bool {
         let mut new = false;
@@ -427,14 +583,18 @@ impl Host {
                 Some(i) if i.image.is_none() && f.image.is_some() => (i.image, new) = (f.image, true),
                 Some(_) => {}
                 None if f.found != 0 => {
-                    self.icons.push(f);
+                    // One that has come later was not there when everybody was asked.
+                    if self.search.ticks > Search::AT[2] {
+                        self.front.stranger(f.hwnd);
+                    }
+                    self.serial += 1;
+                    self.icons.push(Icon { watch: Watch { pid: f.found, serial: self.serial, seen: true, ..Default::default() }, ..f });
                     new = true;
                 }
                 None => {}
             }
         }
-        settle(&mut self.icons, None);
-        new
+        self.settle() || new
     }
 }
 
@@ -448,6 +608,8 @@ struct Search {
 }
 impl Search {
     const AT: [u32; 3] = [2, 6, 20];
+    /// Afterwards again and again: not every program says that it is there.
+    const EVERY: u32 = 10;
     /// Every two seconds. `odd`: icons without a picture.
     fn tick(&mut self, stranger: bool, odd: impl Iterator<Item = (isize, u32)>) -> bool {
         self.ticks = self.ticks.saturating_add(1);
@@ -462,26 +624,41 @@ impl Search {
         if wanted {
             self.soon = Some(self.ticks + 2);
         }
-        let now = Self::AT.contains(&self.ticks) || self.soon.is_some_and(|t| self.ticks >= t);
+        let now = Self::AT.contains(&self.ticks) || self.ticks > Self::AT[2] && self.ticks.is_multiple_of(Self::EVERY) || self.soon.is_some_and(|t| self.ticks >= t);
         if now {
             self.soon = None;
         }
         now
     }
 }
-static FOUND: Mutex<Vec<Icon>> = Mutex::new(vec![]);
+static FOUND: Mutex<Option<Look>> = Mutex::new(None);
 static SEARCHING: AtomicBool = AtomicBool::new(false);
+/// It is ourselves who want to know where an icon is, and from Explorer.
+static ASKING: AtomicBool = AtomicBool::new(false);
 
 /// Asks Explorer hundreds of questions, so not here. The next look at the clock takes in what came of it.
-fn search(blank: Vec<Icon>) {
+/// `all`: look for icons we know nothing of, too.
+fn look(icons: Vec<Icon>, all: bool) {
     if SEARCHING.swap(true, Relaxed) {
         return;
     }
     crate::util::thread("tray-find", move || {
-        let mut all = find::all();
-        // After those: they may have a better picture.
-        all.extend(blank.into_iter().filter(|b| !b.program.is_empty()).map(|b| Icon { image: find::drawn(&b.program).map(Into::into), found: 0, ..b }));
-        *FOUND.lock().unwrap() = all;
+        let at = Instant::now();
+        ASKING.store(true, Relaxed);
+        let mut has: Vec<(Name, bool)> = icons.iter().map(|i| ((i.hwnd, i.uid, i.guid), find::there(i.hwnd, i.uid, i.guid))).collect();
+        // While Explorer is busy or starts it says no to everything.
+        if !has.iter().any(|h| h.1) && !find::awake() {
+            has.clear();
+        }
+        let known: Vec<u32> = icons.iter().filter(|i| !i.gone).map(owner_pid).collect();
+        let mut found = if all { find::all(&known) } else { vec![] };
+        ASKING.store(false, Relaxed);
+        if all {
+            // After those: they may have a better picture.
+            let blank = icons.into_iter().filter(|i| i.image.is_none() && !i.hidden);
+            found.extend(blank.map(|b| Icon { image: find::drawn(&b.program).map(Into::into), found: 0, ..b }));
+        }
+        *FOUND.lock().unwrap() = Some(Look { at, icons: found, has });
         SEARCHING.store(false, Relaxed);
     });
 }
@@ -644,19 +821,38 @@ const QUICK: usize = 2;
 /// Goes with our own word that there is a new taskbar, which is no news to ourselves. Nobody else looks at it.
 pub const OURS: usize = 0x4F42;
 
-/// Let every program send its icons again.
-fn ask_all() {
+fn created() -> u32 {
+    static M: OnceLock<u32> = OnceLock::new();
+    *M.get_or_init(|| unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) })
+}
+/// Let every program send its icons again, except for these.
+fn ask_all(but: &[u32]) {
     unsafe {
-        let _ = SendNotifyMessageW(HWND_BROADCAST, RegisterWindowMessageW(w!("TaskbarCreated")), WPARAM(OURS), LPARAM(0));
+        if but.is_empty() {
+            let _ = SendNotifyMessageW(HWND_BROADCAST, created(), WPARAM(OURS), LPARAM(0));
+            return;
+        }
+        for h in find::tops().into_iter().filter(|h| !but.contains(&window_pid(*h))) {
+            let _ = SendNotifyMessageW(hwnd(h), created(), WPARAM(OURS), LPARAM(0));
+        }
     }
 }
 
 unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
         match m {
+            // Everybody hears it, and so do we. What comes now are answers.
+            _ if m == created() => {
+                HOST.with_borrow_mut(|host| {
+                    if let Some(host) = host {
+                        host.calls.all = Some(Instant::now());
+                    }
+                });
+                LRESULT(0)
+            }
             WM_COPYDATA => {
                 let c = &*(l.0 as *const COPYDATASTRUCT);
-                if c.dwData == 3 && !c.lpData.is_null() {
+                if c.dwData == 3 && !c.lpData.is_null() && !ASKING.load(Relaxed) {
                     let bytes = std::slice::from_raw_parts(c.lpData as *const u8, c.cbData as usize);
                     if let Some(at) = CLICKED.lock().unwrap().as_ref().and_then(|i| whereabouts(bytes, i)) {
                         return LRESULT(at);
@@ -672,7 +868,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 let mut events = vec![];
                 HOST.with_borrow_mut(|host| {
                     let Some(host) = host else { return };
-                    match apply(&mut host.icons, &r, |i| image::from_hicon(HICON(i as _)), |i| host.restart.remember(&i, window_pid)) {
+                    match host.hear(&r, through.0 != 0, Instant::now(), |i| image::from_hicon(HICON(i as _)), window_pid) {
                         Some(changed) => {
                             ok = LRESULT(1);
                             if changed {
@@ -703,9 +899,9 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                     let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
                     first = FindWindowW(w!("Shell_TrayWnd"), None).ok();
                 }
-                let (again, quick) = HOST.with_borrow_mut(|host| host.as_mut().map_or((false, false), |host| (host.front.look(held), host.front.looks < Front::EARLY)));
-                if again {
-                    ask_all();
+                let (again, quick) = HOST.with_borrow_mut(|host| host.as_mut().map_or((None, false), |host| (host.front.look(held).then(|| host.spoken()), host.front.looks < Front::EARLY)));
+                if let Some(but) = again {
+                    ask_all(&but);
                 }
                 if w.0 == QUICK {
                     if !quick {
@@ -719,26 +915,37 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                     let host = host.as_mut()?;
                     let n = host.icons.len();
                     host.icons.retain(Icon::alive);
-                    let news = host.take_in(std::mem::take(&mut *FOUND.lock().unwrap()));
+                    let mut news = false;
+                    // What another Explorer had says nothing about this one.
+                    if let Some(look) = FOUND.lock().unwrap().take().filter(|_| bar != 0 && bar == host.restart.bar) {
+                        news = host.check(&look) | host.take_in(look.icons);
+                    }
                     if bar != 0 && bar != host.restart.bar {
                         // A new Explorer pushes to the front just as it did at the start.
                         let known = std::mem::take(&mut host.front.known);
                         host.front = Front { behind: true, known, ..Default::default() };
                         host.search = Search::default();
+                        host.icons.iter_mut().for_each(|i| (i.watch.seen, i.watch.odd) = (false, 0));
                         SetTimer(Some(h), QUICK, 200, None);
                     }
                     ask = host.restart.tick(bar, first == Some(h), &host.icons, window_pid);
                     let blank = |i: &&Icon| i.image.is_none() && !i.hidden;
                     if host.search.tick(!host.front.strangers.is_empty(), host.icons.iter().filter(blank).map(|i| (i.hwnd, i.uid))) {
-                        search(host.icons.iter().filter(blank).cloned().collect());
+                        look(host.icons.clone(), true);
+                    } else if host.search.ticks.is_multiple_of(3) || host.icons.iter().any(|i| i.watch.odd > 0) {
+                        look(host.icons.clone(), false);
                     }
-                    let marks: Vec<Mark> = host.icons.iter().filter(|i| i.found == 0 && !i.stale).map(Icon::mark).collect();
+                    let marks: Vec<Mark> = host.icons.iter().filter(|i| i.lasts()).map(Icon::mark).collect();
                     if marks != host.kept {
                         host.kept = marks;
-                        keep = Some((host.post.clone(), host.icons.iter().filter(|i| i.found == 0 && !i.stale).map(Icon::keep).collect()));
+                        keep = Some((host.post.clone(), host.icons.iter().filter(|i| i.lasts()).map(Icon::keep).collect()));
                     }
                     if first == Some(h) {
                         ask.append(&mut host.front.strangers);
+                    }
+                    ask.iter().for_each(|h| host.calls.one(window_pid(*h), Instant::now()));
+                    if n != host.icons.len() {
+                        host.settle();
                     }
                     (news || n != host.icons.len()).then(|| (host.post.clone(), host.icons.clone()))
                 });
@@ -749,7 +956,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                     p(Event::Keep(k));
                 }
                 for owner in ask {
-                    let _ = PostMessageW(Some(hwnd(owner)), RegisterWindowMessageW(w!("TaskbarCreated")), WPARAM(0), LPARAM(0));
+                    let _ = PostMessageW(Some(hwnd(owner)), created(), WPARAM(0), LPARAM(0));
                 }
                 LRESULT(0)
             }
@@ -781,7 +988,7 @@ pub fn start(kept: Vec<Kept>, post: Post<Event>, said: Post<crate::marks::Said>)
         let Ok(hi) = GetModuleHandleW(None) else { return };
         let wc = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: hi.into(), lpszClassName: w!("Shell_TrayWnd"), ..Default::default() };
         RegisterClassW(&wc);
-        HOST.set(Some(Host { icons: vec![], post, restart: Restart::default(), front: Front::default(), kept: vec![], search: Search::default() }));
+        HOST.set(Some(Host::new(post)));
         let Ok(h) = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, w!("Shell_TrayWnd"), None, WS_POPUP, 0, 0, 0, 0, None, None, Some(hi.into()), None) else { return };
         // Programs look for the notification area inside.
         let _ = CreateWindowExW(Default::default(), w!("Static"), None, WS_CHILD, 0, 0, 0, 0, Some(h), None, Some(hi.into()), None);
@@ -789,13 +996,18 @@ pub fn start(kept: Vec<Kept>, post: Post<Event>, said: Post<crate::marks::Said>)
         let _ = ChangeWindowMessageFilterEx(h, WM_COPYDATA, MSGFLT_ALLOW, None);
         TASKS.set(crate::marks::open(said));
         let bar = lend_tasks(h);
-        // It may have been taken away while we were not there. Explorer knows, but says nothing about hidden ones.
-        let back: Vec<Icon> = kept.iter().filter_map(Icon::back).filter(|i| bar == 0 || i.hidden || find::there(i.hwnd, i.uid, i.guid)).collect();
+        // It may have been taken away while we were not there. Explorer knows.
+        let back: Vec<Icon> = kept.iter().filter_map(Icon::back).filter(|i| bar == 0 || find::there(i.hwnd, i.uid, i.guid)).collect();
+        // It would only add another one to those it has.
+        let repeat: Vec<u32> = back.iter().filter(|i| i.watch.repeats).map(|i| i.watch.pid).collect();
         let told = HOST.with_borrow_mut(|host| {
             let host = host.as_mut()?;
             host.restart.bar = bar;
             host.icons = back;
-            settle(&mut host.icons, None);
+            for i in &mut host.icons {
+                host.serial += 1;
+                i.watch.serial = host.serial;
+            }
             (!host.icons.is_empty()).then(|| (host.post.clone(), host.icons.clone()))
         });
         if let Some((p, i)) = told {
@@ -805,7 +1017,7 @@ pub fn start(kept: Vec<Kept>, post: Post<Event>, said: Post<crate::marks::Said>)
         WINDOW.store(id(h), Relaxed);
         SetTimer(Some(h), RAISE, 2000, None);
         SetTimer(Some(h), QUICK, 200, None);
-        ask_all();
+        ask_all(&repeat);
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
             DispatchMessageW(&m);
@@ -839,10 +1051,11 @@ pub enum Click {
 }
 
 /// Tell the icon's owner it was clicked at a point on screen. `place`: where the icon itself is.
-pub fn click(i: &Icon, c: Click, x: i32, y: i32, place: RECT) {
+/// False if there is no telling it: it runs with more rights than we have, or is gone.
+pub fn click(i: &Icon, c: Click, x: i32, y: i32, place: RECT) -> bool {
     unsafe {
         if i.callback == 0 || !IsWindow(Some(hwnd(i.hwnd))).as_bool() {
-            return;
+            return false;
         }
         *CLICKED.lock().unwrap() = Some(Clicked { hwnd: i.hwnd, uid: i.uid, guid: i.guid, place });
         let mut pid = 0;
@@ -851,9 +1064,11 @@ pub fn click(i: &Icon, c: Click, x: i32, y: i32, place: RECT) {
         let modern = i.version >= 4;
         let send = |msg: u32| {
             let (w, l) = if modern { (((y as u16 as usize) << 16) | x as u16 as usize, ((i.uid << 16) | msg) as isize) } else { (i.uid as usize, msg as isize) };
-            let _ = SendNotifyMessageW(hwnd(i.hwnd), i.callback, WPARAM(w), LPARAM(l));
+            SendNotifyMessageW(hwnd(i.hwnd), i.callback, WPARAM(w), LPARAM(l)).is_ok()
         };
-        send(WM_MOUSEMOVE);
+        if !send(WM_MOUSEMOVE) {
+            return false;
+        }
         match c {
             Click::Left => {
                 send(WM_LBUTTONDOWN);
@@ -878,6 +1093,7 @@ pub fn click(i: &Icon, c: Click, x: i32, y: i32, place: RECT) {
                 send(WM_MBUTTONUP);
             }
         }
+        true
     }
 }
 fn window_pid(w: isize) -> u32 {
@@ -891,7 +1107,7 @@ pub fn owner_pid(i: &Icon) -> u32 {
 }
 /// The icons Explorer shows of programs that run, whoever they told about it. Takes a moment.
 pub fn in_explorer() -> Vec<Icon> {
-    find::all()
+    find::all(&[])
 }
 pub fn double_click_time() -> std::time::Duration {
     std::time::Duration::from_millis(unsafe { GetDoubleClickTime() } as u64)
@@ -925,34 +1141,212 @@ mod tests {
         assert_eq!(go(&mut l, wire(DELETE, 7, 0, "")), Some(true));
         assert!(l.is_empty());
     }
+    /// A bar on which one program (window -256, process 5) says things, and Explorer that looks on.
+    struct Bench {
+        host: Host,
+        now: Instant,
+    }
+    impl Bench {
+        const ALL: u32 = NIF_MESSAGE.0 | NIF_ICON.0 | NIF_TIP.0;
+        fn new() -> Self {
+            Bench { host: Host::new(std::sync::Arc::new(|_| {})), now: Instant::now() }
+        }
+        /// `picture`: a colour.
+        fn says(&mut self, what: u32, uid: u32, tip: &str, picture: u8, through: bool) -> Option<bool> {
+            let r = parse(&wire(what, uid, Self::ALL, tip)).unwrap();
+            self.now += Duration::from_millis(50);
+            let got = self.host.hear(&r, through, self.now, |_| Some(Pixels { w: 1, h: 1, bgra: vec![picture; 4] }), |_| 5);
+            // There is no such window, so no process either.
+            self.host.icons.iter_mut().for_each(|i| i.watch.pid = 5);
+            got
+        }
+        fn add(&mut self, uid: u32, tip: &str, picture: u8) {
+            assert!(self.says(ADD, uid, tip, picture, true).is_some());
+        }
+        fn asked(&mut self) {
+            self.now += Duration::from_secs(60);
+            self.host.calls.all = Some(self.now);
+        }
+        /// Explorer is looked at `n` times and has these.
+        fn looks(&mut self, n: usize, has: &[u32]) {
+            for _ in 0..n {
+                self.now += Duration::from_secs(6);
+                let has = self.host.icons.iter().map(|i| ((i.hwnd, i.uid, i.guid), has.contains(&i.uid))).collect();
+                self.host.check(&Look { at: self.now, icons: vec![], has });
+            }
+        }
+        fn seen(&self) -> Vec<u32> {
+            self.host.icons.iter().filter(|i| i.available()).map(|i| i.uid).collect()
+        }
+    }
     #[test]
     fn an_icon_left_behind_by_its_program_is_not_shown() {
         // As Intel Graphics Software does: 1, then 2 without taking 1 away, then 3, 3 away, 4.
-        let picture = |_| Some(Pixels { w: 1, h: 1, bgra: vec![9; 4] });
-        let mut l = vec![];
-        let go = |l: &mut Vec<Icon>, what, uid, tip: &str| apply(l, &parse(&wire(what, uid, NIF_MESSAGE.0 | NIF_ICON.0 | NIF_TIP.0, tip)).unwrap(), picture, drop);
-        let seen = |l: &[Icon]| l.iter().filter(|i| i.available()).map(|i| i.uid).collect::<Vec<_>>();
-        go(&mut l, ADD, 1, "Intel");
-        go(&mut l, ADD, 2, "Intel");
-        assert_eq!(seen(&l), [2]);
-        go(&mut l, ADD, 3, "Intel");
-        go(&mut l, DELETE, 3, "");
-        assert_eq!(seen(&l), [2], "one is always left");
-        go(&mut l, ADD, 4, "Intel");
-        assert_eq!(seen(&l), [4]);
+        let mut b = Bench::new();
+        b.add(1, "Intel", 9);
+        b.add(2, "Intel", 9);
+        assert_eq!(b.seen(), [2]);
+        b.add(3, "Intel", 9);
+        b.says(DELETE, 3, "", 0, true);
+        assert_eq!(b.seen(), [2], "one is always left");
+        b.add(4, "Intel", 9);
+        assert_eq!(b.seen(), [4]);
+        // Explorer has them all, which changes nothing.
+        b.looks(5, &[1, 2, 4]);
+        assert_eq!(b.seen(), [4]);
         // What it says later is about the last one, and does not bring the others back.
-        assert_eq!(go(&mut l, MODIFY, 4, "Intel: update"), Some(true));
-        assert_eq!(seen(&l), [4]);
+        assert_eq!(b.says(MODIFY, 4, "Intel: update", 9, true), Some(true));
+        assert_eq!(b.seen(), [4]);
         // Several that differ belong together, as those of a program that shows temperatures.
-        go(&mut l, ADD, 5, "41 °C");
-        assert_eq!(seen(&l), [4, 5]);
+        b.add(5, "41 °C", 9);
+        assert_eq!(b.seen(), [4, 5]);
         // One that was taken for forgotten and speaks again is there after all.
-        go(&mut l, MODIFY, 1, "Another");
-        assert_eq!(seen(&l), [1, 4, 5]);
+        b.says(MODIFY, 1, "Another", 9, true);
+        assert_eq!(b.seen(), [1, 4, 5]);
         // The number Windows has noted down is no second icon.
-        let mut host = Host { icons: l, post: std::sync::Arc::new(|_| {}), restart: Default::default(), front: Default::default(), kept: vec![], search: Default::default() };
-        host.take_in(vec![Icon { hwnd: -256, uid: 9, found: 5, image: picture(0).map(Into::into), ..Default::default() }]);
-        assert_eq!(seen(&host.icons), [1, 4, 5]);
+        b.host.take_in(vec![Icon { hwnd: -256, uid: 9, found: 5, image: Some(Pixels { w: 1, h: 1, bgra: vec![9; 4] }.into()), ..Default::default() }]);
+        assert_eq!(b.seen(), [1, 4, 5]);
+        assert!(b.host.icons.iter().any(|i| i.uid == 4 && i.keep().repeats), "not asked again after a restart");
+    }
+    #[test]
+    fn a_program_that_numbers_its_icons_anew_when_asked() {
+        // Words and picture change all the time, but it is the answer to our question.
+        let mut b = Bench::new();
+        b.add(1, "41 °C", 1);
+        b.add(2, "1200 rpm", 2);
+        for n in 1..20 {
+            b.asked();
+            b.add(n * 10 + 1, &format!("{} °C", 41 + n), 1);
+            b.add(n * 10 + 2, "1200 rpm", 2 + 5 * n as u8);
+            assert_eq!(b.seen(), [n * 10 + 1, n * 10 + 2]);
+        }
+        // One that gives the same ones again keeps all, even when they look the same.
+        let mut b = Bench::new();
+        b.add(1, "one", 1);
+        b.add(2, "two", 1);
+        b.asked();
+        b.add(1, "one", 1);
+        b.add(2, "two", 1);
+        assert_eq!(b.seen(), [1, 2]);
+        // A new one long afterwards is one more.
+        b.now += Duration::from_secs(60);
+        b.add(3, "three", 1);
+        assert_eq!(b.seen(), [1, 2, 3]);
+    }
+    #[test]
+    fn numbers_that_go_round_leave_one() {
+        // 1, 2, 1, 2, and never a word about taking one away.
+        let mut b = Bench::new();
+        for n in 0..9 {
+            b.add(1 + n % 2, "App", 1);
+            assert_eq!(b.seen(), [1 + n % 2]);
+        }
+    }
+    #[test]
+    fn what_explorer_no_longer_has_goes() {
+        let mut b = Bench::new();
+        b.add(1, "one", 1);
+        b.add(2, "two", 2);
+        // Never there: it was sent while Explorer was away.
+        b.says(ADD, 3, "three", 3, false);
+        b.looks(3, &[1, 2]);
+        assert_eq!(b.seen(), [1, 2, 3]);
+        b.looks(1, &[2]);
+        assert_eq!(b.seen(), [1, 2, 3], "once may be a matter of the moment");
+        b.looks(1, &[2]);
+        assert_eq!(b.seen(), [2, 3]);
+        assert!(!b.host.icons[0].lasts());
+        // Its program thinks that it is there. It hears that it is not, and adds it again.
+        assert_eq!(b.says(MODIFY, 1, "one", 1, false), None);
+        b.add(1, "one", 1);
+        assert_eq!(b.seen(), [1, 2, 3]);
+        // Gone and back without a word to us.
+        b.looks(2, &[2]);
+        b.looks(1, &[1, 2]);
+        assert_eq!(b.seen(), [2, 3]);
+        b.looks(1, &[1, 2]);
+        assert_eq!(b.seen(), [1, 2, 3]);
+        // A look that began before the last word is old.
+        b.looks(1, &[]);
+        let old = b.now;
+        b.says(MODIFY, 1, "new", 1, true);
+        let has = b.host.icons.iter().map(|i| ((i.hwnd, i.uid, i.guid), false)).collect();
+        b.host.check(&Look { at: old, icons: vec![], has });
+        assert!(b.seen().contains(&1) && !b.seen().contains(&2));
+        // No answer from Explorer is none.
+        assert!(!b.host.check(&Look { at: b.now + Duration::from_secs(9), icons: vec![], has: vec![] }));
+    }
+    #[test]
+    fn hidden_ones_stay_hidden_and_the_one_before_returns() {
+        let mut b = Bench::new();
+        b.add(1, "one", 1);
+        b.host.icons[0].hidden = true;
+        b.looks(4, &[1]);
+        assert!(b.seen().is_empty(), "Explorer has hidden ones, too");
+        b.says(MODIFY, 1, "one", 1, true);
+        assert!(b.seen().is_empty(), "nothing was said about showing it");
+        // If the last of two goes, the one before it is there again.
+        let mut b = Bench::new();
+        b.add(1, "one", 1);
+        b.add(2, "one", 1);
+        b.looks(1, &[1, 2]);
+        b.looks(2, &[1]);
+        assert_eq!(b.seen(), [1]);
+    }
+    #[test]
+    fn found_ones_leave_and_come_back() {
+        let mut b = Bench::new();
+        let found = |uid| Icon { hwnd: 77, uid, found: 9, image: Some(Pixels { w: 1, h: 1, bgra: vec![1; 4] }.into()), ..Default::default() };
+        assert!(b.host.take_in(vec![found(2)]));
+        b.looks(2, &[]);
+        assert!(b.host.icons.is_empty());
+        assert!(b.host.take_in(vec![found(4)]) && b.host.front.strangers.is_empty());
+        assert_eq!(b.seen(), [4]);
+        // Later on it is asked, once.
+        b.host.search.ticks = 100;
+        b.host.icons.clear();
+        b.host.take_in(vec![found(4)]);
+        assert_eq!(b.host.front.strangers, [77]);
+    }
+    #[test]
+    fn whatever_is_said_one_of_a_kind_is_left() {
+        // Any order of events: an icon that Explorer has is never lost altogether, and nothing is shown that it lacks.
+        let mut x = 7u32;
+        let mut dice = |n: u32| {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            x % n
+        };
+        for _ in 0..300 {
+            let mut b = Bench::new();
+            let mut real: Vec<u32> = vec![];
+            for _ in 0..40 {
+                let uid = 1 + dice(5);
+                let heard = dice(4) != 0;
+                match dice(4) {
+                    0 | 1 => {
+                        if !real.contains(&uid) {
+                            real.push(uid);
+                        }
+                        if heard {
+                            b.add(uid, "App", 1);
+                        }
+                    }
+                    2 => {
+                        real.retain(|u| *u != uid);
+                        if heard {
+                            b.says(DELETE, uid, "", 0, true);
+                        }
+                    }
+                    _ => b.asked(),
+                }
+            }
+            b.looks(3, &real);
+            let known = b.host.icons.iter().any(|i| real.contains(&i.uid));
+            assert_eq!(b.seen().len(), known as usize, "{real:?} {:?}", b.seen());
+            assert!(b.seen().iter().all(|u| real.contains(u)));
+        }
     }
     #[test]
     fn a_picture_is_known_again_after_it_was_kept() {
@@ -974,16 +1368,17 @@ mod tests {
         let mut s = Search::default();
         let none = std::iter::empty::<(isize, u32)>;
         let at: Vec<u32> = (1..=100).filter(|_| s.tick(false, none())).collect();
-        assert_eq!(at, Search::AT);
+        assert_eq!(at, [2, 6, 20, 30, 40, 50, 60, 70, 80, 90, 100]);
         // An icon without a picture stays one: it is looked for once.
         let blank = || std::iter::once((5, 1));
-        assert_eq!((0..100).filter(|_| s.tick(false, blank())).count(), 1);
+        let at: Vec<u32> = (101..=130).filter(|_| s.tick(false, blank())).collect();
+        assert_eq!(at, [103, 110, 120, 130]);
         assert_eq!([s.tick(true, none()), s.tick(false, none()), s.tick(false, none())], [false, false, true]);
     }
     #[test]
     fn what_explorer_has_fills_the_gaps() {
         let picture = || Some(std::sync::Arc::new(Pixels { w: 1, h: 1, bgra: vec![9; 4] }));
-        let mut host = Host { icons: vec![], post: std::sync::Arc::new(|_| {}), restart: Default::default(), front: Default::default(), kept: vec![], search: Default::default() };
+        let mut host = Host::new(std::sync::Arc::new(|_| {}));
         host.icons = vec![Icon { hwnd: 1, uid: 1, callback: 7, ..Default::default() }, Icon { hwnd: 2, guid: 5, tip: "own".into(), image: picture(), callback: 7, ..Default::default() }];
         let found = |hwnd, uid, guid| Icon { hwnd, uid, guid, image: picture(), found: 9, ..Default::default() };
         assert!(host.take_in(vec![found(1, 1, 0), found(8, 0, 5), found(3, 4, 0)]));

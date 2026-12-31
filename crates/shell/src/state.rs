@@ -1146,11 +1146,16 @@ impl State {
         let who: Vec<String> = self.notes.iter().map(|n| self.who(n)).collect();
         smooth_core::alerts::rows(&who, self.open_sender.as_deref())
     }
-    /// The app behind an icon whose program cannot be told about clicks.
-    pub fn tray_app(&self, t: &os::tray::Icon) -> Option<&os::apps::App> {
-        use smooth_core::background::{is_app, stands_for};
-        let own = self.apps.iter().find(|a| !t.program.is_empty() && a.target.eq_ignore_ascii_case(&t.program));
-        own.or_else(|| stands_for(&t.program).iter().find_map(|w| self.apps.iter().find(|a| is_app(w, &a.id))))
+    /// The app behind an icon whose program cannot be told about clicks, and whether there is no doubt about it.
+    pub fn tray_app(&self, t: &os::tray::Icon) -> Option<(&os::apps::App, bool)> {
+        use smooth_core::background::{app_for, Installed};
+        let all: Vec<Installed> = self.apps.iter().map(|a| Installed { id: &a.id, name: &a.name, target: &a.target, place: &a.place }).collect();
+        app_for(&t.program, &t.tip, &all).map(|(i, sure)| (&self.apps[i], sure))
+    }
+    /// The pin of an icon, by the name it has in the settings.
+    pub fn tray_pin(&self, key: &str) -> Option<&str> {
+        let keys: Vec<&str> = self.tray.iter().filter(|t| t.available()).map(|t| t.pin_key.as_str()).collect();
+        smooth_core::background::pin_for(&self.cfg.bar.tray_pins, key, &keys)
     }
     pub fn app_name(&self, id: &str) -> String {
         if let Some(a) = self.app(id) {

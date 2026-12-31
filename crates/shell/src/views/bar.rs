@@ -337,7 +337,7 @@ pub fn battery_glyph(b: &smooth_platform::power::Battery) -> char {
 
 /// Every program in the background, pinned ones first.
 fn background(st: &State) -> Vec<usize> {
-    let mut v: Vec<usize> = st.cfg.bar.tray_pins.iter().filter_map(|key| st.tray.iter().position(|t| t.available() && t.pin_key == *key)).collect();
+    let mut v: Vec<usize> = st.cfg.bar.tray_pins.iter().filter_map(|pin| st.tray.iter().position(|t| t.available() && st.tray_pin(&t.pin_key) == Some(pin))).collect();
     let rest: Vec<usize> = (0..st.tray.len()).filter(|i| st.tray[*i].available() && !v.contains(i)).collect();
     v.extend(rest);
     v

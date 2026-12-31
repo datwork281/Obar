@@ -1,6 +1,9 @@
 ## 0.2.2
 - A click on the NVIDIA icon among the apps in the background opens the NVIDIA App. The menu of icons that cannot be reached any other way now has “Open” in it.
 - The icon of Intel Graphics Software no longer multiplies over time.
+- Apps in the background are compared with what Windows has every few seconds: icons that are gone disappear by themselves, new ones turn up by themselves, and one that appears twice is shown once.
+- An app that changes the number of its icon keeps its pin.
+- Icons that cannot be told about a click open the app they belong to, if it can be found; otherwise Obar's menu opens.
 
 ## 0.2.1
 - Every app in the background is there again. Some do not send their icon a second time when Obar starts after them, such as NVIDIA, Creative Cloud and the Riot Client. Obar now asks Windows for them and remembers them.

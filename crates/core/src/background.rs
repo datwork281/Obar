@@ -21,6 +21,8 @@ pub struct Kept {
     pub born: u64,
     /// A PNG file in hexadecimal letters.
     pub picture: String,
+    /// Its program adds one more each time it is asked for its icons.
+    pub repeats: bool,
 }
 
 impl Kept {
@@ -79,9 +81,126 @@ pub fn is_app(wanted: &str, id: &str) -> bool {
     }
 }
 
+/// What is known of an app in the list of apps.
+#[derive(Clone, Copy, Debug)]
+pub struct Installed<'a> {
+    pub id: &'a str,
+    pub name: &'a str,
+    pub target: &'a str,
+    /// The folder of a package.
+    pub place: &'a str,
+}
+/// The folders below those that many programs share, and how many of them have to be the same to mean one program.
+fn below(path: &str) -> Option<(Vec<String>, usize)> {
+    let mut p: Vec<String> = path.split('\\').map(|s| s.to_lowercase()).collect();
+    if p.len() < 3 || !p[0].ends_with(':') {
+        return None;
+    }
+    p.pop();
+    let (skip, need) = match p[1].as_str() {
+        "windows" => return None,
+        "program files" | "program files (x86)" | "programdata" => (2, 2),
+        "users" if p.get(3).is_some_and(|s| s == "appdata") => (if p.get(5).is_some_and(|s| s == "programs") { 6 } else { 5 }, 1),
+        "users" => return None,
+        _ => (1, 2),
+    };
+    Some((p.split_off(skip.min(p.len())), need))
+}
+/// The app to open for an icon that cannot be told about clicks, and whether that is certain enough to do it at once.
+pub fn app_for(program: &str, tip: &str, apps: &[Installed]) -> Option<(usize, bool)> {
+    if program.is_empty() {
+        return None;
+    }
+    if let Some(i) = apps.iter().position(|a| a.target.eq_ignore_ascii_case(program)) {
+        return Some((i, true));
+    }
+    if let Some(i) = stands_for(program).iter().find_map(|w| apps.iter().position(|a| is_app(w, a.id))) {
+        return Some((i, true));
+    }
+    let low = program.to_lowercase();
+    let inside = |place: &str| !place.is_empty() && low.strip_prefix(&place.to_lowercase()).is_some_and(|r| r.starts_with('\\'));
+    let (own, need) = below(program).unwrap_or_default();
+    let removes = |a: &Installed| ["unins", "gỡ "].iter().any(|w| a.name.to_lowercase().contains(w)) || a.target.to_lowercase().rsplit('\\').next().is_some_and(|f| f.starts_with("unins"));
+    // How many folders it has in common with each.
+    let near: Vec<(usize, usize)> = (apps.iter().enumerate())
+        .filter(|(_, a)| !removes(a))
+        .filter_map(|(i, a)| {
+            if inside(a.place) {
+                return Some((i, usize::MAX));
+            }
+            let (its, _) = below(a.target)?;
+            let n = own.iter().zip(&its).take_while(|(x, y)| x == y).count();
+            let shared = ["common files", "microsoft", "packages", "temp"];
+            (n > 1 || n == 1 && !shared.contains(&own[0].as_str())).then_some((i, n))
+        })
+        .collect();
+    let best = near.iter().map(|n| n.1).max()?;
+    let mut of: Vec<usize> = near.iter().filter(|n| n.1 == best).map(|n| n.0).collect();
+    if of.len() > 1 {
+        of.retain(|i| !tip.is_empty() && tip.to_lowercase().contains(&apps[*i].name.to_lowercase()));
+    }
+    // Of several nobody can say which is meant.
+    (of.len() == 1).then(|| (of[0], best >= need.max(1)))
+}
+
+/// Which pin an icon has. Some programs number theirs anew each time, so a pin whose icon is not there goes to another of
+/// the same program. `keys`: those of all icons that are there.
+pub fn pin_for<'a>(pins: &'a [String], key: &str, keys: &[&str]) -> Option<&'a str> {
+    if let Some(p) = pins.iter().find(|p| *p == key) {
+        return Some(p);
+    }
+    let of = |k: &str| k.rsplit_once(':').filter(|_| !k.starts_with("guid:")).map(|p| p.0.to_owned());
+    let own = of(key)?;
+    let mut left: Vec<&str> = keys.iter().copied().filter(|k| of(k).as_ref() == Some(&own) && !pins.iter().any(|p| p == k)).collect();
+    left.dedup();
+    let at = left.iter().position(|k| *k == key)?;
+    pins.iter().filter(|p| of(p).as_ref() == Some(&own) && !keys.contains(&p.as_str())).nth(at).map(|p| p.as_str())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_app_of_an_icon_that_cannot_be_clicked() {
+        let app = |id, name, target| Installed { id, name, target, place: "" };
+        let apps = [
+            app("gcc", "GIGABYTE Control Center", r"C:\Program Files\GIGABYTE\Control Center\LaunchGCC.exe"),
+            app("un", "Uninstall", r"C:\Program Files\GIGABYTE\Control Center\uninst.exe"),
+            app("smart", "Smart Backup", r"C:\Program Files\GIGABYTE\Smart Backup\RPMMgr.exe"),
+            app("edge", "Microsoft Edge", r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"),
+            app("git1", "Git Bash", r"C:\Program Files\Git\git-bash.exe"),
+            app("git2", "Git CMD", r"C:\Program Files\Git\git-cmd.exe"),
+            app("riot", "Riot Client", r"C:\Riot Games\Riot Client\RiotClientServices.exe"),
+            app("chat", "Chat", r"C:\Users\me\AppData\Local\Programs\Chat\Chat.exe"),
+            app("acme", "Acme One", r"C:\Program Files\Acme\One\one.exe"),
+            Installed { id: "wa", name: "WhatsApp", target: "", place: r"C:\Program Files\WindowsApps\WhatsApp_1_x64" },
+        ];
+        let of = |p: &str, tip: &str| app_for(p, tip, &apps).map(|(i, sure)| (apps[i].id, sure));
+        assert_eq!(of(r"c:\program files\git\GIT-CMD.exe", ""), Some(("git2", true)));
+        assert_eq!(of(r"C:\Program Files\GIGABYTE\Control Center\Lib\GCC.exe", ""), Some(("gcc", true)), "never what removes it");
+        assert_eq!(of(r"C:\Program Files\WindowsApps\WhatsApp_1_x64\WhatsApp.Root.exe", ""), Some(("wa", true)));
+        assert_eq!(of(r"C:\Users\me\AppData\Local\Programs\Chat\tray\t.exe", ""), Some(("chat", true)));
+        assert_eq!(of(r"C:\Riot Games\Riot Client\x\tray.exe", ""), Some(("riot", true)));
+        // The same maker is a guess, and one of several is none.
+        assert_eq!(of(r"C:\Program Files\Acme\Two\tray.exe", ""), Some(("acme", false)));
+        assert_eq!(of(r"C:\Program Files\GIGABYTE\Other\a.exe", ""), None);
+        assert_eq!(of(r"C:\Program Files\Git\tray.exe", ""), None);
+        assert_eq!(of(r"C:\Program Files\Git\tray.exe", "Git Bash: ready"), Some(("git1", false)));
+        for none in ["", "tray.exe", r"C:\Windows\System32\a.exe", r"C:\Program Files\Microsoft\OneDrive\OneDrive.exe", r"C:\a.exe", r"\\", r"C:\Program Files\a.exe"] {
+            assert_eq!(of(none, ""), None, "{none}");
+        }
+    }
+    #[test]
+    fn a_pin_follows_a_program_that_counts_up() {
+        let pins = ["app:intel:2".to_string(), "guid:77".into(), "app:chat:1".into()];
+        assert_eq!(pin_for(&pins, "app:intel:2", &["app:intel:2"]), Some("app:intel:2"));
+        assert_eq!(pin_for(&pins, "app:intel:8", &["app:chat:1", "app:intel:8"]), Some("app:intel:2"));
+        assert_eq!(pin_for(&pins, "app:intel:8", &["app:intel:2", "app:intel:8"]), None, "the pinned one is there");
+        assert_eq!(pin_for(&pins, "app:intel:9", &["app:intel:8", "app:intel:9"]), None, "one pin, one icon");
+        assert_eq!(pin_for(&pins, "guid:78", &["guid:78"]), None);
+        assert_eq!(pin_for(&pins, "", &[""]), None);
+    }
 
     #[test]
     fn an_icon_opens_the_app_it_is_there_for() {

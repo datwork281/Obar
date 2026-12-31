@@ -5,6 +5,7 @@ use crate::image;
 use crate::util::{hwnd, id, process_path, reg_bytes, reg_keys, reg_text, reg_u32, text};
 use smooth_core::background::{guid, is_program};
 use std::collections::HashMap;
+use std::sync::Mutex;
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::System::Com::CoTaskMemFree;
@@ -15,7 +16,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 const NOTED: &str = r"Control Panel\NotifyIconSettings";
 
-/// Does Explorer have this icon, hidden ones aside?
+/// Does Explorer have this icon? Those that their program hides count, too.
 pub(super) fn there(window: isize, uid: u32, guid: u128) -> bool {
     let mut i = NOTIFYICONIDENTIFIER { cbSize: size_of::<NOTIFYICONIDENTIFIER>() as u32, ..Default::default() };
     if guid != 0 {
@@ -33,8 +34,12 @@ fn turn(mut b: [u8; 16]) -> [u8; 16] {
     b
 }
 
-/// Every window with its process, those that only take messages included: icons often belong to one of them.
-fn windows() -> HashMap<u32, Vec<isize>> {
+/// Does Explorer answer at all? Volume, network, battery and notifications are its own.
+pub(super) fn awake() -> bool {
+    (0x7820_AE73..=0x7820_AE76u32).any(|n| guid(&format!("{{{n:08X}-23E3-4229-82C1-E41CB67D5B9C}}")).is_some_and(|g| there(0, 0, g)))
+}
+/// Windows that hear what is said to all.
+pub(super) fn tops() -> Vec<isize> {
     let mut all: Vec<isize> = vec![];
     unsafe extern "system" fn one(h: HWND, l: LPARAM) -> BOOL {
         unsafe { (*(l.0 as *mut Vec<isize>)).push(id(h)) };
@@ -42,6 +47,13 @@ fn windows() -> HashMap<u32, Vec<isize>> {
     }
     unsafe {
         let _ = EnumWindows(Some(one), LPARAM(&mut all as *mut _ as isize));
+    }
+    all
+}
+/// Every window with its process, those that only take messages included: icons often belong to one of them.
+fn windows() -> HashMap<u32, Vec<isize>> {
+    let mut all = tops();
+    unsafe {
         let mut last = None;
         // Windows come and go meanwhile, so it must not go on for ever.
         for _ in 0..5000 {
@@ -85,8 +97,34 @@ fn place(noted: &str) -> Option<String> {
     }
 }
 
-/// What Explorer shows and Windows has noted down. Takes a moment.
-pub(super) fn all() -> Vec<Icon> {
+/// How often a program was looked through for an icon under another number than the noted one.
+static TRIED: Mutex<Option<HashMap<u32, u8>>> = Mutex::new(None);
+/// Something about its icons has changed: it is worth another look.
+pub(super) fn forget(process: u32) {
+    TRIED.lock().unwrap().get_or_insert_default().remove(&process);
+}
+/// Numbers can be anything, but programs that count begin at the bottom. The last one is the one that is meant.
+fn counted(process: u32, windows: &[isize]) -> Option<(isize, u32)> {
+    let mut tried = TRIED.lock().unwrap();
+    let n = tried.get_or_insert_default().entry(process).or_default();
+    if *n >= 3 {
+        return None;
+    }
+    *n += 1;
+    drop(tried);
+    let mut of = windows.to_vec();
+    // Those made for it come first.
+    of.sort_by_key(|h| !made_for(*h));
+    of.truncate(40);
+    of.into_iter().find_map(|h| (0..=16).rev().find(|u| there(h, *u, 0)).map(|u| (h, u)))
+}
+fn made_for(h: isize) -> bool {
+    let class = crate::wins::class(hwnd(h)).to_lowercase();
+    ["tray", "notif"].iter().any(|w| class.contains(w))
+}
+
+/// What Explorer shows and Windows has noted down. Takes a moment. `known`: programs whose icon is known already.
+pub(super) fn all(known: &[u32]) -> Vec<Icon> {
     let by = windows();
     let own = std::process::id();
     let names = names();
@@ -112,13 +150,15 @@ pub(super) fn all() -> Vec<Icon> {
             // Whose window it is stays unknown; the likeliest is one made for it.
             there(0, 0, named).then(|| {
                 let of: Vec<isize> = running.iter().flat_map(|(p, _)| by[p].iter().copied()).collect();
-                let made_for = |h: &&isize| ["tray", "notif"].iter().any(|w| crate::wins::class(hwnd(**h)).to_lowercase().contains(w));
-                of.iter().find(made_for).or(of.first()).copied()
+                of.iter().find(|h| made_for(**h)).or(of.first()).map(|h| (*h, uid))
             })
         } else {
-            Some(running.iter().flat_map(|(p, _)| by[p].iter().copied()).find(|h| there(*h, uid, 0)))
+            Some(running.iter().flat_map(|(p, _)| by[p].iter().copied()).find(|h| there(*h, uid, 0)).map(|h| (h, uid)).or_else(|| {
+                let unknown = running.iter().filter(|(p, _)| !known.contains(p) && !out.iter().any(|o: &Icon| o.found == *p));
+                unknown.into_iter().find_map(|(p, _)| counted(*p, &by[p]))
+            }))
         };
-        let Some(window) = found.flatten() else { continue };
+        let Some((window, uid)) = found.flatten() else { continue };
         let process = super::window_pid(window);
         let Some((_, path)) = running.iter().find(|r| r.0 == process) else { continue };
         let Some(path) = path.clone().or_else(|| place(&noted)) else { continue };
@@ -136,7 +176,9 @@ pub(super) fn all() -> Vec<Icon> {
 }
 /// The picture of the program itself.
 pub(super) fn drawn(path: &str) -> Option<image::Pixels> {
-    crate::apps::icon(path, 32)
+    let own = if path.is_empty() { None } else { crate::apps::icon(path, 32) };
+    // Better a plain one than a program nobody sees.
+    own.or_else(|| unsafe { LoadIconW(None, IDI_APPLICATION).ok().and_then(image::from_hicon) })
 }
 
 #[cfg(test)]

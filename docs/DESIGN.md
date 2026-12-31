@@ -296,8 +296,14 @@ Programs are asked to send their icons when we start, but quite a few do not. So
   `Shell_NotifyIconGetRect`, 4, 12 and 40 seconds after the start and when a stranger turns up. That gives name and picture but not the message, so
   a click only brings the app forward or opens our own menu, until the program speaks for itself.
 
-Some programs add an icon with a new number whenever they hear of a new taskbar and forget the old one. Icons of one window with the same picture and the same words
-are taken for one, and only the last is shown (`tray::settle`). The rest stay in the list, because their program may still speak of them.
+Nothing about icons depends on which program it is. Messages get lost, and programs forget things, so the list is held against what Explorer has:
+- Every 6 s, and at once after a surprise, Explorer is asked about each icon we have (`Host::check`). One it had and has no more, twice in a row, is not shown. One it never had stays: it came while
+  Explorer was away. If Explorer says no even to its own icons it is busy, and nothing is concluded. It says yes to hidden icons as well.
+- Every 20 s icons are looked for that nobody told us about (`tray_find::all`). The number noted in the registry may be an old one, so low numbers are tried too, three times for each program.
+- An icon that comes within 10 s after the program was asked for its icons takes the place of a similar one it did not mention (`Host::replace`). Icons of one window that look and read the same are one,
+  and the last is shown (`Host::settle`). The others stay in the list, because their program may still speak of them. Programs that do this are not asked again when Obar starts.
+- A click on an icon that cannot be told about it opens the app from the same folder (`background::app_for`). A guess by the maker alone is only offered in the menu.
+- A pin whose number is not there goes to another icon of the same program (`background::pin_for`).
 
 Buttons under the picture of a window (`ThumbBarAddButtons`) arrive at `platform/marks.rs` as shared memory: a count, then each button as 32-bit programs have
 it. Their pictures come with each button as an icon, or before all of them as one list (message 78: a length, then what `ImageList_Write` wrote).

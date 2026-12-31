@@ -1,6 +1,9 @@
 ## 0.2.2
 - Bấm biểu tượng NVIDIA trong hàng ứng dụng chạy nền thì mở NVIDIA App. Biểu tượng nào chưa có menu riêng thì menu của Obar có thêm mục "Mở".
 - Biểu tượng Intel Graphics Software không còn tăng dần theo thời gian.
+- Cứ vài giây Obar so ứng dụng chạy nền với Windows: biểu tượng đã mất thì tự biến mất, cái mới tự hiện ra, cái bị lặp chỉ hiện một.
+- Ứng dụng đổi số biểu tượng vẫn giữ được ghim.
+- Biểu tượng không nhận được cú bấm thì mở ứng dụng của nó nếu tìm ra, không thì mở menu của Obar.
 
 ## 0.2.1
 - Hiện đủ ứng dụng chạy nền. Vài ứng dụng như NVIDIA, Creative Cloud, Riot Client không gửi lại biểu tượng khi Obar mở sau chúng. Nay Obar hỏi Windows để lấy và ghi nhớ.
