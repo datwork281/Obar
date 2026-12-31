@@ -1,6 +1,6 @@
 # Tiến độ
 
-## 0.2.2 (31-12-2026), chưa phát hành
+## 0.2.2 (01-01-2027)
 **Đã làm**
 - NVIDIA: biểu tượng thuộc `nvcontainer.exe`, không phải NVIDIA App, nên không biết mở gì. Nay có bảng `background::stands_for`; menu của Obar có thêm "Mở …".
 - Intel: mỗi lần nghe `TaskbarCreated`, app Intel thêm biểu tượng số mới mà quên xóa số cũ.
